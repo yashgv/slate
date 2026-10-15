@@ -1,0 +1,399 @@
+import { isGeminiActive, PLAN_MODELS, CODE_MODELS, type ModelSpec } from "./models";
+import { chatGemini } from "./gemini";
+
+export const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+
+export type TextPart = { type: "text"; text: string };
+export type ImagePart = { type: "image_url"; image_url: { url: string } };
+export type FilePart = { type: "file"; file: { filename: string; file_data: string } };
+export type Part = TextPart | ImagePart | FilePart;
+
+export type Message =
+  | { role: "system"; content: string }
+  | { role: "user"; content: string | Part[] }
+  | { role: "assistant"; content: string };
+
+export type ChatArgs = {
+  messages: Message[];
+  models: ModelSpec[];
+  temperature?: number;
+  maxTokens?: number;
+  /** Attach a strict JSON schema on models that advertise support for it. */
+  jsonSchema?: { name: string; schema: unknown };
+  /**
+   * Let thinking models reason before answering (default true). Off is several
+   * times faster and fine for tasks that are mostly formatting.
+   */
+  reasoning?: boolean;
+  /** OpenRouter plugins, e.g. the free pdf-text file parser. */
+  plugins?: unknown[];
+  /**
+   * Per-model time limit. Free endpoints sometimes accept a request and then
+   * stall for hours; past this we abandon that model and try the next one.
+   */
+  timeoutMs?: number;
+  /**
+   * Time budget for the whole chain. Per-model timeouts alone let three
+   * stalled models cost three full timeouts in a row; past this we give up
+   * and let the caller fall back.
+   */
+  budgetMs?: number;
+  /**
+   * Check a reply before accepting it; return a reason to reject it. A
+   * rejected reply counts as that model failing, and the next one is tried.
+   */
+  accept?: (text: string) => string | null;
+  signal?: AbortSignal;
+  /** Internal: absolute deadline derived from budgetMs. */
+  until?: number;
+  skipGemini?: boolean;
+};
+
+/** Per-call limit: the model's own timeout, capped by what is left of the budget. */
+function callTimeout(args: ChatArgs) {
+  const own = args.timeoutMs ?? 120_000;
+  return args.until ? Math.max(1000, Math.min(own, args.until - Date.now())) : own;
+}
+
+export type ChatResult = {
+  text: string;
+  model: string;
+  /** Models tried and why each earlier one was skipped. */
+  attempts: { model: string; error: string }[];
+};
+
+export class OpenRouterError extends Error {
+  constructor(message: string, readonly attempts: { model: string; error: string }[]) {
+    super(message);
+    this.name = "OpenRouterError";
+  }
+}
+
+function headers() {
+  const key = process.env.OPENROUTER_API_KEY;
+  if (!key) {
+    throw new Error(
+      "Neither GEMINI_API_KEY nor OPENROUTER_API_KEY is set. Add GEMINI_API_KEY to .env.local (https://aistudio.google.com/apikey)",
+    );
+  }
+  return {
+    Authorization: "Bearer " + key,
+    "Content-Type": "application/json",
+    // OpenRouter uses these for attribution; they are optional but polite.
+    "HTTP-Referer": process.env.OPENROUTER_SITE_URL || "http://localhost:3000",
+    "X-Title": process.env.OPENROUTER_SITE_NAME || "Kinema",
+  };
+}
+
+/** Errors that mean "this model cannot do that" rather than "the service is down". */
+function isCapabilityError(status: number, body: string) {
+  if (status === 404) return true;
+  if (status !== 400 && status !== 422) return false;
+  return /response_format|json_schema|structured|image|modality|not support|plugin/i.test(body);
+}
+
+async function callOnce(
+  model: ModelSpec,
+  args: ChatArgs,
+  useJsonSchema: boolean,
+  useReasoning: boolean,
+): Promise<string> {
+  const body: Record<string, unknown> = {
+    model: model.id,
+    messages: args.messages,
+    temperature: args.temperature ?? 0.4,
+    max_tokens: args.maxTokens ?? 8000,
+  };
+  if (args.plugins?.length) body.plugins = args.plugins;
+  if (!useReasoning) body.reasoning = { enabled: false };
+  if (useJsonSchema && args.jsonSchema) {
+    body.response_format = {
+      type: "json_schema",
+      json_schema: { name: args.jsonSchema.name, strict: true, schema: args.jsonSchema.schema },
+    };
+  }
+
+  const timeout = AbortSignal.timeout(callTimeout(args));
+  const res = await fetch(OPENROUTER_URL, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify(body),
+    signal: args.signal ? AbortSignal.any([args.signal, timeout]) : timeout,
+  });
+
+  const text = await res.text();
+  if (!res.ok) {
+    const err = new Error("HTTP " + res.status + ": " + text.slice(0, 600));
+    (err as any).status = res.status;
+    (err as any).body = text;
+    throw err;
+  }
+
+  let json: any;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error("Non-JSON response: " + text.slice(0, 300));
+  }
+
+  // OpenRouter can return a 200 with an error envelope (upstream rate limits).
+  if (json.error) throw new Error(json.error.message || JSON.stringify(json.error).slice(0, 400));
+
+  const choice = json.choices?.[0];
+  const content = choice?.message?.content;
+  const out =
+    typeof content === "string"
+      ? content
+      : Array.isArray(content)
+        ? content.map((c: any) => c?.text ?? "").join("")
+        : "";
+
+  if (!out.trim()) {
+    throw new Error("Empty completion (finish_reason=" + (choice?.finish_reason ?? "?") + ")");
+  }
+  return out;
+}
+
+/**
+ * Walk the model chain until one succeeds.
+ */
+export async function chat(input: ChatArgs): Promise<ChatResult> {
+  if (!input.skipGemini && isGeminiActive()) {
+    try {
+      return await chatGemini(input);
+    } catch (geminiError: any) {
+      if (process.env.OPENROUTER_API_KEY?.trim()) {
+        console.warn("All Gemini models exhausted, falling back to OpenRouter:", geminiError.message);
+        const fallbackModels = input.jsonSchema ? PLAN_MODELS : CODE_MODELS;
+        return await chat({ ...input, models: fallbackModels, skipGemini: true });
+      }
+      throw geminiError;
+    }
+  }
+
+  // Check once up front: without a key every model in the chain fails the same
+  // way, and repeating that N times buries the one thing the user must fix.
+  headers();
+  const args: ChatArgs = { ...input, until: input.budgetMs ? Date.now() + input.budgetMs : undefined };
+
+  const attempts: { model: string; error: string }[] = [];
+  // Skip vision-blind models when the prompt carries images or files.
+  const needsVision = args.messages.some(
+    (m) =>
+      Array.isArray(m.content) &&
+      m.content.some((p) => p.type === "image_url" || p.type === "file"),
+  );
+
+  const result = await walk(args.models, args, needsVision, attempts);
+  if (result) return result;
+
+  // Every model rate-limited at once is usually a burst, not an outage: the
+  // upstream message literally says "retry shortly". One pass after a pause.
+  const timeLeft = () => (args.until ? args.until - Date.now() : Infinity);
+  if (attempts.length && attempts.every((a) => /HTTP 429|skipped/.test(a.error)) && timeLeft() > 20_000) {
+    await new Promise((r) => setTimeout(r, 6000));
+    const retried = await walk(args.models, args, needsVision, attempts);
+    if (retried) return retried;
+  }
+
+  // The free tier churns and saturates: when the configured models are
+  // retired (404), all busy (429), overloaded (503) or timing out, try
+  // whatever OpenRouter currently lists as free before giving up.
+  if (attempts.some((a) => /HTTP (404|429|500|502|503)|timed out|overloaded/i.test(a.error)) && timeLeft() > 20_000) {
+    const tried = new Set(attempts.map((a) => a.model));
+    const live = (await liveFreeModels()).filter(
+      (m) => !tried.has(m.id) && (!needsVision || m.vision),
+    );
+    const rescued = await walk(live.slice(0, 3), args, needsVision, attempts);
+    if (rescued) return rescued;
+  }
+
+  throw new OpenRouterError(
+    "All free models failed. Tried: " +
+      attempts.map((a) => a.model + " (" + a.error + ")").join("; "),
+    attempts,
+  );
+}
+
+let liveCache: { at: number; models: ModelSpec[] } | null = null;
+
+/** Currently-listed `:free` models, largest context first. Cached for an hour. */
+async function liveFreeModels(): Promise<ModelSpec[]> {
+  if (liveCache && Date.now() - liveCache.at < 3_600_000) return liveCache.models;
+  try {
+    const res = await fetch("https://openrouter.ai/api/v1/models");
+    if (!res.ok) return [];
+    const json: any = await res.json();
+    const models: ModelSpec[] = (json.data ?? [])
+      .filter((m: any) => typeof m.id === "string" && m.id.endsWith(":free"))
+      .filter((m: any) => (m.architecture?.output_modalities ?? ["text"]).includes("text"))
+      // Moderation classifiers are free too, but they cannot write a plan.
+      .filter((m: any) => !/safety|guard/i.test(m.id))
+      .sort((a: any, b: any) => (b.context_length ?? 0) - (a.context_length ?? 0))
+      .map((m: any) => ({
+        id: m.id,
+        label: m.name ?? m.id,
+        vision: (m.architecture?.input_modalities ?? []).includes("image"),
+        jsonSchema: (m.supported_parameters ?? []).includes("structured_outputs"),
+        note: "discovered at runtime",
+      }));
+    liveCache = { at: Date.now(), models };
+    return models;
+  } catch {
+    return [];
+  }
+}
+
+async function walk(
+  models: ModelSpec[],
+  args: ChatArgs,
+  needsVision: boolean,
+  attempts: { model: string; error: string }[],
+): Promise<ChatResult | null> {
+  for (const model of models) {
+    if (needsVision && !model.vision) {
+      attempts.push({ model: model.id, error: "skipped: no vision support" });
+      continue;
+    }
+    if (args.until && args.until - Date.now() < 8000) {
+      attempts.push({ model: model.id, error: "skipped: time budget used up" });
+      continue;
+    }
+
+    let useJsonSchema = Boolean(args.jsonSchema) && model.jsonSchema;
+    let useReasoning = args.reasoning ?? true;
+    for (let tries = 0; tries < 3; tries++) {
+      const currentTimeoutMs = callTimeout(args);
+      try {
+        const text = await callOnce(model, args, useJsonSchema, useReasoning);
+        const problem = args.accept?.(text);
+        if (problem) {
+          attempts.push({ model: model.id, error: "rejected reply: " + problem });
+          break;
+        }
+        return { text, model: model.id, attempts };
+      } catch (e: any) {
+        const status = e?.status ?? 0;
+        const body = String(e?.body ?? e?.message ?? e);
+        // The account-wide daily cap applies to every free model alike, so
+        // walking the rest of the chain only burns time. Say so plainly.
+        if (/free-models-per-day/.test(body)) {
+          const reset = Number(body.match(/"X-RateLimit-Reset":"(\d+)"/)?.[1]);
+          attempts.push({ model: model.id, error: "daily free-model limit reached" });
+          throw new OpenRouterError(
+            "OpenRouter's daily free-model limit for this API key is used up (50 requests a day " +
+              "without credits; adding $10 of credits raises it to 1,000)." +
+              (reset ? " It resets at " + new Date(reset).toUTCString() + "." : ""),
+            attempts,
+          );
+        }
+        // One retry without the structured-output header if that was the problem.
+        if (useJsonSchema && isCapabilityError(status, body)) {
+          useJsonSchema = false;
+          continue;
+        }
+        // Thinking models can spend the whole token budget reasoning and return
+        // nothing; asking again without reasoning usually gets a real answer.
+        if (useReasoning && /Empty completion (finish_reason=length)/.test(body)) {
+          useReasoning = false;
+          continue;
+        }
+        const error =
+          e?.name === "TimeoutError"
+            ? "timed out after " + Math.round(currentTimeoutMs / 1000) + "s"
+            : String(e?.message ?? e).slice(0, 300);
+        attempts.push({ model: model.id, error });
+        break;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Pull a JSON object out of a free-model reply: strip <think> preambles from
+ * R1-class models, drop markdown fences, then take the outermost balanced
+ * brace span so trailing prose does not break the parse.
+ */
+export function extractJson(raw: string): unknown {
+  let s = raw.trim();
+  s = s.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  s = s.replace(/^[\s\S]*?<\/think>/i, "").trim();
+
+  const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) s = fence[1].trim();
+
+  try {
+    return JSON.parse(s);
+  } catch {
+    /* fall through to brace scanning */
+  }
+
+  const start = s.indexOf("{");
+  if (start === -1) throw new Error("No JSON object found in model reply.");
+
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = start; i < s.length; i++) {
+    const ch = s[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === "\\") esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    else if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) {
+        const candidate = s.slice(start, i + 1);
+        try {
+          return JSON.parse(candidate);
+        } catch {
+          // Tolerate trailing commas, a common free-model slip.
+          return JSON.parse(candidate.replace(/,\s*([}\]])/g, "$1"));
+        }
+      }
+    }
+  }
+  throw new Error("Unbalanced JSON in model reply.");
+}
+
+/** Pull a python file out of a reply that may or may not be fenced. */
+export function extractPython(raw: string): string {
+  let s = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  s = s.replace(/^[\s\S]*?<\/think>/i, "").trim();
+
+  // Pair fences by walking lines. A regex that treats every ``` as a possible
+  // opener will happily capture the prose *between* a closing fence and the
+  // next opening one, e.g. after a leading ```bash install snippet.
+  const lines = s.split(/\r?\n/);
+  const blocks: { lang: string; body: string }[] = [];
+  let open: { lang: string; start: number } | null = null;
+
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^\s*```\s*([A-Za-z0-9_+-]*)\s*$/);
+    if (!m) continue;
+    if (open) {
+      blocks.push({ lang: open.lang, body: lines.slice(open.start, i).join("\n") });
+      open = null;
+    } else {
+      open = { lang: m[1].toLowerCase(), start: i + 1 };
+    }
+  }
+  // An unterminated fence still holds the file when the model hit its token cap.
+  if (open) blocks.push({ lang: open.lang, body: lines.slice(open.start).join("\n") });
+
+  if (blocks.length) {
+    const best =
+      blocks.find((b) => /^\s*from\s+manim\s+import/m.test(b.body)) ??
+      blocks.find((b) => b.lang === "python" || b.lang === "py") ??
+      blocks[0];
+    if (best.body.trim()) return best.body.trim() + "\n";
+  }
+
+  const idx = s.search(/^\s*(from\s+manim|import\s+)/m);
+  return (idx >= 0 ? s.slice(idx) : s).trim() + "\n";
+}

@@ -1,0 +1,125 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Kinema palette. The app wears the same colours as its default video preset
+ * (lib/prompts.ts -> PRESETS.kinema) so the tool and its output feel like one thing.
+ *   ink      #0b0a10   canvas
+ *   amber    #ffb347   primary / lead accent
+ *   rose     #ff5e7e   secondary accent
+ *   violet   #9d7bff   tertiary accent
+ *   teal     #3fd8c2   success
+ */
+@layer base {
+  :root {
+    --background: 250 23% 5%;
+    --foreground: 40 20% 94%;
+    --card: 252 18% 8%;
+    --card-foreground: 40 20% 94%;
+    --popover: 252 18% 9%;
+    --popover-foreground: 40 20% 94%;
+    --primary: 33 100% 64%;
+    --primary-foreground: 250 30% 6%;
+    --secondary: 252 14% 13%;
+    --secondary-foreground: 40 20% 94%;
+    --muted: 252 14% 12%;
+    --muted-foreground: 250 8% 62%;
+    --accent: 252 14% 15%;
+    --accent-foreground: 40 20% 96%;
+    --destructive: 350 90% 64%;
+    --destructive-foreground: 40 20% 97%;
+    --success: 170 67% 55%;
+    --border: 252 13% 16%;
+    --input: 252 13% 19%;
+    --ring: 33 100% 64%;
+    --radius: 0.75rem;
+
+    --rose: 348 100% 68%;
+    --violet: 256 100% 74%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "rlig" 1, "calt" 1, "ss01" 1;
+  }
+  ::selection {
+    background: hsl(var(--primary) / 0.3);
+  }
+}
+
+@layer utilities {
+  /* Signature gradient: amber -> rose -> violet. */
+  .bg-brand {
+    background-image: linear-gradient(115deg, hsl(var(--primary)) 0%, hsl(var(--rose)) 55%, hsl(var(--violet)) 100%);
+  }
+  .text-brand {
+    background-image: linear-gradient(100deg, hsl(var(--primary)) 0%, hsl(var(--rose)) 50%, hsl(var(--violet)) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Page atmosphere: two soft light sources and a faint drafting grid. */
+  .bg-stage {
+    background-color: hsl(var(--background));
+    background-image:
+      radial-gradient(60rem 40rem at 0% -10%, hsl(var(--primary) / 0.10), transparent 60%),
+      radial-gradient(50rem 40rem at 105% 110%, hsl(var(--violet) / 0.10), transparent 60%),
+      linear-gradient(hsl(var(--foreground) / 0.025) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(var(--foreground) / 0.025) 1px, transparent 1px);
+    background-size: auto, auto, 32px 32px, 32px 32px;
+  }
+
+  /* Panels: slightly translucent so the stage light shows through. */
+  .panel {
+    background: linear-gradient(180deg, hsl(var(--card) / 0.92), hsl(var(--card) / 0.78));
+    backdrop-filter: blur(12px);
+    box-shadow:
+      0 0 0 1px hsl(var(--foreground) / 0.02) inset,
+      0 20px 50px -20px hsl(0 0% 0% / 0.6);
+  }
+
+  .glow-primary {
+    box-shadow: 0 8px 30px -8px hsl(var(--primary) / 0.55), 0 0 0 1px hsl(var(--primary) / 0.3) inset;
+  }
+
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+  .scroll-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scroll-thin::-webkit-scrollbar-thumb {
+    background: hsl(var(--border));
+    border-radius: 999px;
+  }
+  .scroll-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  /* Indeterminate shimmer for "the model is thinking" states. */
+  .shimmer {
+    background-image: linear-gradient(90deg, transparent, hsl(var(--foreground) / 0.08), transparent);
+    background-size: 200% 100%;
+    animation: shimmer 1.6s linear infinite;
+  }
+  @keyframes shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .shimmer { animation: none; }
+  }
+}

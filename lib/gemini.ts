@@ -1,0 +1,239 @@
+import type { ModelSpec } from "./models";
+import type { ChatArgs, ChatResult, Part } from "./openrouter";
+
+export const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta";
+
+export class GeminiError extends Error {
+  constructor(message: string, readonly attempts: { model: string; error: string }[]) {
+    super(message);
+    this.name = "GeminiError";
+  }
+}
+
+export function geminiApiKey(): string {
+  const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  if (!key) {
+    throw new Error(
+      "GEMINI_API_KEY is not set. Get a free API key at https://aistudio.google.com/apikey and add it to .env.local",
+    );
+  }
+  return key;
+}
+
+export function isGeminiConfigured(): boolean {
+  return Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+}
+
+function callTimeout(args: ChatArgs) {
+  // Gemini Flash models respond in 2-6s. Cap single-model wait at 30s so a queued
+  // or overloaded endpoint does not consume the entire request budget.
+  const cap = Math.min(args.timeoutMs ?? 30_000, 30_000);
+  return args.until ? Math.max(1000, Math.min(cap, args.until - Date.now())) : cap;
+}
+
+function extractInlineData(urlOrData: string): { mimeType: string; data: string } | null {
+  const match = urlOrData.match(/^data:([^;]+);base64,(.+)$/);
+  if (match) {
+    return { mimeType: match[1], data: match[2] };
+  }
+  return null;
+}
+
+async function callGeminiOnce(
+  model: ModelSpec,
+  args: ChatArgs,
+  useSchema: boolean,
+  useThinkingBudget: boolean,
+  timeoutMs: number,
+): Promise<string> {
+  const apiKey = geminiApiKey();
+  const url = `${GEMINI_API_BASE}/models/${model.id}:generateContent?key=${apiKey}`;
+
+  const systemMessages = args.messages.filter((m) => m.role === "system");
+  const conversationMessages = args.messages.filter((m) => m.role !== "system");
+
+  const systemInstruction =
+    systemMessages.length > 0
+      ? {
+          parts: systemMessages.map((m) => ({
+            text: typeof m.content === "string" ? m.content : "",
+          })),
+        }
+      : undefined;
+
+  const contents = conversationMessages.map((m) => {
+    const role = m.role === "assistant" ? "model" : "user";
+    if (typeof m.content === "string") {
+      return { role, parts: [{ text: m.content }] };
+    }
+
+    const parts: any[] = [];
+    for (const part of m.content) {
+      if (part.type === "text") {
+        parts.push({ text: part.text });
+      } else if (part.type === "image_url") {
+        const inline = extractInlineData(part.image_url.url);
+        if (inline) {
+          parts.push({ inlineData: inline });
+        } else {
+          parts.push({ text: `[Image: ${part.image_url.url}]` });
+        }
+      } else if (part.type === "file") {
+        const inline = extractInlineData(part.file.file_data);
+        if (inline) {
+          parts.push({ inlineData: inline });
+        } else {
+          parts.push({ text: `--- file: ${part.file.filename} ---\n${part.file.file_data}` });
+        }
+      }
+    }
+    return { role, parts };
+  });
+
+  const generationConfig: Record<string, any> = {
+    temperature: args.temperature ?? 0.4,
+    maxOutputTokens: args.maxTokens ?? 8192,
+  };
+
+  if (args.jsonSchema) {
+    generationConfig.responseMimeType = "application/json";
+    if (useSchema && args.jsonSchema.schema) {
+      generationConfig.responseSchema = args.jsonSchema.schema;
+    }
+  }
+
+  // Extended thinking is ON by default in 3.x Flash and causes 75s hangs and 503s.
+  // Unless deep reasoning is explicitly requested, turn it off for fast generation.
+  // Lite and Gemma models do not accept thinkingConfig.
+  if (useThinkingBudget && args.reasoning !== true && !/lite|gemma/i.test(model.id)) {
+    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
+
+  const payload: Record<string, any> = {
+    contents,
+    generationConfig,
+  };
+  if (systemInstruction) {
+    payload.systemInstruction = systemInstruction;
+  }
+
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = args.signal ? AbortSignal.any([args.signal, timeout]) : timeout;
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal,
+  });
+
+  const text = await res.text();
+  if (!res.ok) {
+    let errMessage = `HTTP ${res.status}: ${text.slice(0, 400)}`;
+    try {
+      const errJson = JSON.parse(text);
+      if (errJson.error?.message) {
+        errMessage = errJson.error.message;
+      }
+    } catch {}
+    const err = new Error(errMessage);
+    (err as any).status = res.status;
+    (err as any).body = text;
+    throw err;
+  }
+
+  let json: any;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error("Non-JSON response from Gemini: " + text.slice(0, 300));
+  }
+
+  const candidate = json.candidates?.[0];
+  if (!candidate) {
+    const promptFeedback = json.promptFeedback ? JSON.stringify(json.promptFeedback) : "";
+    throw new Error(`No completion generated by Gemini. ${promptFeedback}`);
+  }
+
+  const parts = candidate.content?.parts;
+  if (!parts || !parts.length) {
+    const reason = candidate.finishReason || "unknown";
+    throw new Error(`Empty response from Gemini (finishReason=${reason})`);
+  }
+
+  const out = parts.map((p: any) => p.text ?? "").join("");
+  if (!out.trim()) {
+    throw new Error(`Empty completion text from Gemini (finishReason=${candidate.finishReason ?? "?"})`);
+  }
+
+  return out;
+}
+
+export async function chatGemini(input: ChatArgs): Promise<ChatResult> {
+  geminiApiKey();
+  const args: ChatArgs = {
+    ...input,
+    until: input.budgetMs ? Date.now() + input.budgetMs : undefined,
+  };
+
+  const attempts: { model: string; error: string }[] = [];
+
+  for (const model of args.models) {
+    if (args.until && args.until - Date.now() < 5000) {
+      attempts.push({ model: model.id, error: "skipped: time budget used up" });
+      continue;
+    }
+
+    let useSchema = Boolean(args.jsonSchema);
+    let useThinkingBudget = true;
+
+    for (let tries = 0; tries < 2; tries++) {
+      const currentTimeoutMs = callTimeout(args);
+      try {
+        const text = await callGeminiOnce(model, args, useSchema, useThinkingBudget, currentTimeoutMs);
+        const problem = args.accept?.(text);
+        if (problem) {
+          attempts.push({ model: model.id, error: "rejected reply: " + problem });
+          break;
+        }
+        return { text, model: model.id, attempts };
+      } catch (e: any) {
+        const status = e?.status ?? 0;
+        const body = String(e?.body ?? e?.message ?? e);
+
+        // If schema rejected by model, retry without schema (relying on prompt & json mime)
+        if (useSchema && (status === 400 || /response_schema|schema/i.test(body))) {
+          useSchema = false;
+          continue;
+        }
+
+        // If thinking budget is not supported by this model, retry without it
+        if (useThinkingBudget && (status === 400 && /thinking/i.test(body))) {
+          useThinkingBudget = false;
+          continue;
+        }
+
+        // Transient 503 (high demand) or 429: wait 1.2s and retry once if time remains
+        if ((status === 503 || status === 429) && tries === 0) {
+          if (!args.until || args.until - Date.now() > 5000) {
+            await new Promise((r) => setTimeout(r, 1200));
+            continue;
+          }
+        }
+
+        const error =
+          e?.name === "TimeoutError"
+            ? "timed out after " + Math.round(currentTimeoutMs / 1000) + "s"
+            : String(e?.message ?? e).slice(0, 300);
+        attempts.push({ model: model.id, error });
+        break;
+      }
+    }
+  }
+
+  throw new GeminiError(
+    "All Gemini models failed. Tried: " +
+      attempts.map((a) => a.model + " (" + a.error + ")").join("; "),
+    attempts,
+  );
+}
