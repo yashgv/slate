@@ -3,40 +3,106 @@
 @tailwind utilities;
 
 /*
- * Kinema palette. The app wears the same colours as its default video preset
- * (lib/prompts.ts -> PRESETS.kinema) so the tool and its output feel like one thing.
- *   ink      #0b0a10   canvas
- *   amber    #ffb347   primary / lead accent
- *   rose     #ff5e7e   secondary accent
- *   violet   #9d7bff   tertiary accent
- *   teal     #3fd8c2   success
+ * Slate design tokens. Light is the primary experience; dark and high
+ * contrast redefine the same names, so components never pick a colour.
+ *
+ *   ink       #172033   wordmark, headings
+ *   paper     #F7F8FC   page
+ *   violet    #715BFF   brand accent (marks, fills); text/buttons use a
+ *                       deeper step so they pass WCAG AA (5.9:1 on white)
+ *   cyan      #41C9D9   second accent (fills only in light mode)
+ *   success   #16A689   fills; text uses a deeper step
+ *   error     #E45F69   fills; text uses a deeper step
+ *   stage     #0F141A   video and canvas surface, dark in both themes: the
+ *                       rendered Manim frames are dark, so the tool matches them
+ *
+ * Contrast of every text/background pair was checked (4.5:1 minimum).
  */
 @layer base {
   :root {
-    --background: 250 23% 5%;
-    --foreground: 40 20% 94%;
-    --card: 252 18% 8%;
-    --card-foreground: 40 20% 94%;
-    --popover: 252 18% 9%;
-    --popover-foreground: 40 20% 94%;
-    --primary: 33 100% 64%;
-    --primary-foreground: 250 30% 6%;
-    --secondary: 252 14% 13%;
-    --secondary-foreground: 40 20% 94%;
-    --muted: 252 14% 12%;
-    --muted-foreground: 250 8% 62%;
-    --accent: 252 14% 15%;
-    --accent-foreground: 40 20% 96%;
-    --destructive: 350 90% 64%;
-    --destructive-foreground: 40 20% 97%;
-    --success: 170 67% 55%;
-    --border: 252 13% 16%;
-    --input: 252 13% 19%;
-    --ring: 33 100% 64%;
+    --background: 230 50% 98%;
+    --foreground: 222 36% 15%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 36% 15%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 36% 15%;
+    --primary: 248 87% 61%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 228 33% 95%;
+    --secondary-foreground: 222 36% 15%;
+    --muted: 228 33% 95%;
+    --muted-foreground: 224 15% 44%;
+    --accent: 248 100% 97%;
+    --accent-foreground: 248 60% 40%;
+    --destructive: 355 57% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 168 82% 27%;
+    --border: 226 24% 89%;
+    --input: 226 20% 84%;
+    --ring: 248 87% 61%;
     --radius: 0.75rem;
 
-    --rose: 348 100% 68%;
-    --violet: 256 100% 74%;
+    --brand: 248 100% 68%;
+    --cyan: 187 83% 30%;
+    --cyan-fill: 186 67% 55%;
+    --success-fill: 168 77% 37%;
+    --rose: 355 57% 51%;
+    --violet: 248 87% 61%;
+    /* Amber: warnings in checks, and the tangent on the canvas. */
+    --warning: 32 90% 36%;
+    --stage: 213 27% 8%;
+    --stage-foreground: 210 30% 92%;
+    --sidebar: 230 40% 96.5%;
+    --shadow: 222 40% 20%;
+  }
+
+  .dark {
+    --background: 225 42% 9%;
+    --foreground: 224 31% 93%;
+    --card: 224 36% 12%;
+    --card-foreground: 224 31% 93%;
+    --popover: 224 36% 13%;
+    --popover-foreground: 224 31% 93%;
+    --primary: 248 100% 78%;
+    --primary-foreground: 225 42% 9%;
+    --secondary: 224 28% 16%;
+    --secondary-foreground: 224 31% 93%;
+    --muted: 224 28% 15%;
+    --muted-foreground: 222 17% 65%;
+    --accent: 248 40% 20%;
+    --accent-foreground: 248 100% 88%;
+    --destructive: 355 81% 73%;
+    --destructive-foreground: 225 42% 9%;
+    --success: 167 64% 54%;
+    --border: 224 24% 19%;
+    --input: 224 22% 24%;
+    --ring: 248 100% 78%;
+
+    --brand: 248 100% 74%;
+    --cyan: 186 70% 63%;
+    --cyan-fill: 186 70% 63%;
+    --success-fill: 167 64% 54%;
+    --rose: 355 81% 73%;
+    --violet: 248 100% 78%;
+    --warning: 43 96% 58%;
+    --stage: 213 27% 7%;
+    --sidebar: 225 42% 7.5%;
+    --shadow: 0 0% 0%;
+  }
+
+  /* More contrast: chosen in Settings, or asked for by the operating system. */
+  [data-contrast="more"] {
+    --muted-foreground: 224 25% 28%;
+    --border: 224 20% 62%;
+    --input: 224 20% 50%;
+    --primary: 248 70% 48%;
+  }
+  .dark[data-contrast="more"] {
+    --foreground: 0 0% 100%;
+    --muted-foreground: 224 30% 85%;
+    --border: 224 20% 55%;
+    --input: 224 20% 62%;
+    --primary: 248 100% 86%;
   }
 }
 
@@ -45,6 +111,9 @@
     @apply border-border;
   }
   html {
+    color-scheme: light;
+  }
+  html.dark {
     color-scheme: dark;
   }
   body {
@@ -57,39 +126,132 @@
 }
 
 @layer utilities {
-  /* Signature gradient: amber -> rose -> violet. */
+  /* Primary action fill: solid, so white text keeps its contrast. */
   .bg-brand {
-    background-image: linear-gradient(115deg, hsl(var(--primary)) 0%, hsl(var(--rose)) 55%, hsl(var(--violet)) 100%);
+    background-color: hsl(var(--primary));
+  }
+  /* The two frames of the mark: violet meeting cyan. For accents only, never behind text. */
+  .bg-brand-duo {
+    background-image: linear-gradient(115deg, hsl(var(--brand)) 0%, hsl(var(--cyan-fill)) 100%);
   }
   .text-brand {
-    background-image: linear-gradient(100deg, hsl(var(--primary)) 0%, hsl(var(--rose)) 50%, hsl(var(--violet)) 100%);
+    background-image: linear-gradient(100deg, hsl(var(--primary)) 0%, hsl(var(--cyan)) 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
 
-  /* Page atmosphere: two soft light sources and a faint drafting grid. */
-  .bg-stage {
+  /* Page atmosphere: a faint drafting grid. The content is the brightest thing on screen. */
+  .bg-page {
     background-color: hsl(var(--background));
     background-image:
-      radial-gradient(60rem 40rem at 0% -10%, hsl(var(--primary) / 0.10), transparent 60%),
-      radial-gradient(50rem 40rem at 105% 110%, hsl(var(--violet) / 0.10), transparent 60%),
       linear-gradient(hsl(var(--foreground) / 0.025) 1px, transparent 1px),
       linear-gradient(90deg, hsl(var(--foreground) / 0.025) 1px, transparent 1px);
-    background-size: auto, auto, 32px 32px, 32px 32px;
+    background-size: 32px 32px, 32px 32px;
+    background-attachment: fixed;
   }
 
-  /* Panels: slightly translucent so the stage light shows through. */
-  .panel {
-    background: linear-gradient(180deg, hsl(var(--card) / 0.92), hsl(var(--card) / 0.78));
-    backdrop-filter: blur(12px);
-    box-shadow:
-      0 0 0 1px hsl(var(--foreground) / 0.02) inset,
-      0 20px 50px -20px hsl(0 0% 0% / 0.6);
+  /* The presentation surface for videos and canvases: dark in both themes, like the rendered frames. */
+  .surface-stage {
+    background-color: hsl(var(--stage));
+    color: hsl(var(--stage-foreground));
   }
+
+  /* Elevation, from the shadow token so it softens in dark mode. */
+  .elev-1 {
+    box-shadow: 0 1px 2px hsl(var(--shadow) / 0.06), 0 0 0 1px hsl(var(--border));
+  }
+  .elev-2 {
+    box-shadow: 0 1px 2px hsl(var(--shadow) / 0.05), 0 8px 24px -12px hsl(var(--shadow) / 0.18), 0 0 0 1px hsl(var(--border));
+  }
+
+  /* A typeset number or label: tabular figures, never jumping as values change. */
+  .figure {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Range input in the house style (interactive canvas, length). */
+  .slider {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 1.25rem;
+    background: transparent;
+    cursor: pointer;
+  }
+  .slider::-webkit-slider-runnable-track {
+    height: 3px;
+    border-radius: 999px;
+    background: hsl(var(--border));
+  }
+  .slider::-moz-range-track {
+    height: 3px;
+    border-radius: 999px;
+    background: hsl(var(--border));
+  }
+  .slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    margin-top: -6px;
+    height: 15px;
+    width: 15px;
+    border-radius: 999px;
+    background: var(--thumb, hsl(var(--primary)));
+    box-shadow: 0 0 0 3px hsl(var(--background));
+  }
+  .slider::-moz-range-thumb {
+    height: 15px;
+    width: 15px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--thumb, hsl(var(--primary)));
+  }
+  .slider:focus-visible {
+    outline: none;
+  }
+  .slider:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px hsl(var(--background)), 0 0 0 5px hsl(var(--ring));
+  }
+
+  /* KaTeX inherits the surrounding colour; display maths scrolls instead of overflowing. */
+  .katex {
+    font-size: 1.06em;
+  }
+  .katex-display {
+    margin: 0.25rem 0;
+  }
+  /* Derivations read like a worked solution: steps aligned on the left, not centred. */
+  .tex-left .katex-display {
+    margin: 0;
+    text-align: left;
+  }
+  .tex-left .katex-display > .katex {
+    text-align: left;
+  }
+
+  /* Panels: the card surface with a hairline and a soft lift. */
+  .panel {
+    background: hsl(var(--card));
+    box-shadow:
+      0 0 0 1px hsl(var(--border)),
+      0 1px 2px hsl(var(--shadow) / 0.05),
+      0 12px 32px -18px hsl(var(--shadow) / 0.22);
+  }
+
+  /*
+   * Type scale. One place for every role in the brief: marketing display,
+   * workspace headings, explanation text, captions, labels and metadata.
+   */
+  .t-display { font-size: clamp(2.4rem, 5.6vw, 4.25rem); line-height: 1.02; letter-spacing: -0.035em; font-weight: 600; }
+  .t-h1 { font-size: clamp(1.6rem, 3vw, 2.1rem); line-height: 1.15; letter-spacing: -0.025em; font-weight: 600; }
+  .t-h2 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -0.015em; font-weight: 600; }
+  .t-h3 { font-size: 1rem; line-height: 1.4; letter-spacing: -0.01em; font-weight: 600; }
+  .t-body { font-size: 0.9375rem; line-height: 1.65; }
+  .t-caption { font-size: 0.9375rem; line-height: 1.45; font-weight: 500; }
+  .t-label { font-size: 0.75rem; line-height: 1.2; font-weight: 500; letter-spacing: 0.01em; }
+  .t-meta { font-size: 0.6875rem; line-height: 1.3; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 500; color: hsl(var(--muted-foreground)); }
 
   .glow-primary {
-    box-shadow: 0 8px 30px -8px hsl(var(--primary) / 0.55), 0 0 0 1px hsl(var(--primary) / 0.3) inset;
+    box-shadow: 0 1px 2px hsl(var(--shadow) / 0.12), 0 6px 18px -8px hsl(var(--primary) / 0.5);
   }
 
   .scroll-thin {
@@ -119,7 +281,21 @@
     to { background-position: -200% 0; }
   }
 
+  /* Reduced motion: from the OS (the theme script sets data-motion) or chosen in Settings. */
+  [data-motion="reduce"] .shimmer { animation: none; }
+  [data-motion="reduce"] *, [data-motion="reduce"] *::before, [data-motion="reduce"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
   @media (prefers-reduced-motion: reduce) {
     .shimmer { animation: none; }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }

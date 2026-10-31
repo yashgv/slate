@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ChevronDown, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ACTIONS, MOBJECT_TYPES, type Frame, type Scene, type SceneObject } from "@/lib/schema";
 import { cn } from "@/lib/utils";
 
-export function sceneSeconds(scene: Scene) {
+function sceneSeconds(scene: Scene) {
   return scene.frames.reduce((max, f) => Math.max(max, f.t + f.duration), 0);
 }
 
@@ -23,6 +23,8 @@ export function SceneCard({
   onRemove,
   onMove,
   palette,
+  onRegenerate,
+  regenerating = false,
 }: {
   scene: Scene;
   index: number;
@@ -30,9 +32,11 @@ export function SceneCard({
   onRemove: () => void;
   onMove: (dir: -1 | 1) => void;
   palette: string[];
+  onRegenerate?: () => void;
+  regenerating?: boolean;
 }) {
   const [open, setOpen] = React.useState(index === 0);
-  const tint = palette[index % palette.length] ?? "#ffb347";
+  const tint = palette[index % palette.length] ?? "#7dd3fc";
 
   const patch = (p: Partial<Scene>) => onChange({ ...scene, ...p });
 
@@ -46,7 +50,7 @@ export function SceneCard({
     patch({
       objects: [
         ...scene.objects,
-        { id: "obj" + (scene.objects.length + 1), type: "Text", content: "New object", color: palette[0] },
+        { id: "obj" + (scene.objects.length + 1), type: "MathTex", content: "", color: palette[0] },
       ],
     });
 
@@ -96,6 +100,19 @@ export function SceneCard({
           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onMove(1)} aria-label="Move scene down">
             <ChevronDown className="h-4 w-4" />
           </Button>
+          {onRegenerate && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-muted-foreground hover:text-brand"
+              onClick={onRegenerate}
+              disabled={regenerating}
+              title="Regenerate this scene"
+              aria-label="Regenerate this scene"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", regenerating && "animate-spin text-brand")} />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -140,6 +157,19 @@ export function SceneCard({
           </div>
         </div>
 
+        <div className="space-y-1">
+          <Label>Equations</Label>
+          <Textarea
+            value={scene.equations.join("\n")}
+            onChange={(e) => patch({ equations: e.target.value.split("\n") })}
+            onBlur={() => patch({ equations: scene.equations.map((s) => s.trim()).filter(Boolean) })}
+            placeholder={"LaTeX, one step per line\n\\frac{(1+h)^2-1}{h}\n2+h"}
+            spellCheck={false}
+            className="min-h-[52px] font-mono text-xs leading-relaxed"
+            style={{ minHeight: Math.min(160, 26 + 18 * Math.max(2, scene.equations.length)) }}
+          />
+        </div>
+
         {open && (
           <>
             <div className="space-y-1">
@@ -159,7 +189,7 @@ export function SceneCard({
                 onChange={(e) => patch({ threeD: e.target.checked })}
                 className="h-3.5 w-3.5 accent-primary"
               />
-              3D camera
+              3D scene (surfaces, solids, space curves, vectors in R³)
             </label>
 
             <div className="space-y-1.5">
@@ -199,13 +229,13 @@ export function SceneCard({
                   <Input
                     value={o.content}
                     onChange={(e) => patchObject(i, { content: e.target.value })}
-                    placeholder="content / LaTeX"
+                    placeholder="LaTeX, or f(x) = ... on [a, b]"
                     className="h-7 text-xs"
                     aria-label="Object content"
                   />
                   <input
                     type="color"
-                    value={o.color ?? palette[0] ?? "#ffb347"}
+                    value={o.color ?? palette[0] ?? "#7dd3fc"}
                     onChange={(e) => patchObject(i, { color: e.target.value })}
                     className="h-7 w-7 cursor-pointer rounded-md border border-input bg-transparent p-0.5"
                     aria-label="Object colour"

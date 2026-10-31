@@ -1,33 +1,45 @@
 import { cn } from "@/lib/utils";
 
-/** Kinema mark: a frame with a traced curve and the dot riding its tip. */
-export function LogoMark({ className }: { className?: string }) {
+/**
+ * The Slate mark: two frames, violet and cyan, converging. Where they overlap
+ * is a solid square: two views of an idea meeting in one insight. It reads at
+ * 16px (two outlines and a block) and needs no gradient to survive mono.
+ *
+ * `uid` keeps the gradient id unique when the mark appears more than once on
+ * a page (nav and footer).
+ */
+export function LogoMark({ className, uid = "m", mono = false }: { className?: string; uid?: string; mono?: boolean }) {
+  const meet = "slate-meet-" + uid;
+  const a = mono ? "currentColor" : "hsl(var(--brand))";
+  const b = mono ? "currentColor" : "hsl(var(--cyan-fill))";
   return (
     <svg viewBox="0 0 32 32" className={cn("h-8 w-8", className)} aria-hidden="true">
       <defs>
-        <linearGradient id="kinema-g" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stopColor="hsl(var(--primary))" />
-          <stop offset="0.55" stopColor="hsl(var(--rose))" />
-          <stop offset="1" stopColor="hsl(var(--violet))" />
+        <linearGradient id={meet} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor={a} />
+          <stop offset="1" stopColor={b} />
         </linearGradient>
-        <radialGradient id="kinema-dot">
-          <stop offset="0" stopColor="#fff" />
-          <stop offset="0.35" stopColor="hsl(var(--violet))" />
-          <stop offset="1" stopColor="hsl(var(--violet))" stopOpacity="0" />
-        </radialGradient>
       </defs>
-      <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="hsl(var(--card))" stroke="url(#kinema-g)" strokeWidth="1.5" />
-      <path d="M7 24 C 12 24, 14 10, 24 9" fill="none" stroke="url(#kinema-g)" strokeWidth="2.6" strokeLinecap="round" />
-      <circle cx="24" cy="9" r="5" fill="url(#kinema-dot)" />
-      <circle cx="24" cy="9" r="1.6" fill="#fff" />
+      {/* Frame one, upper left. */}
+      <rect x="3" y="3" width="17.5" height="17.5" rx="4.5" fill="none" stroke={a} strokeWidth="2.4" />
+      {/* Frame two, lower right. */}
+      <rect x="11.5" y="11.5" width="17.5" height="17.5" rx="4.5" fill="none" stroke={b} strokeWidth="2.4" />
+      {/* Where they meet. */}
+      <path d="M11.5 16 a4.5 4.5 0 0 1 4.5 -4.5 h4.5 v4.5 a4.5 4.5 0 0 1 -4.5 4.5 h-4.5 z" fill={`url(#${meet})`} />
     </svg>
   );
 }
 
 export function Wordmark({ className }: { className?: string }) {
+  return <span className={cn("text-[18px] font-semibold tracking-[-0.03em] text-foreground", className)}>Slate</span>;
+}
+
+/** Mark and wordmark together: the default way the brand appears. */
+export function Lockup({ className, uid, size = "md" }: { className?: string; uid?: string; size?: "md" | "lg" }) {
   return (
-    <span className={cn("font-display text-[17px] font-semibold tracking-tight", className)}>
-      Kinema
+    <span className={cn("inline-flex items-center", size === "lg" ? "gap-3" : "gap-2", className)}>
+      <LogoMark uid={uid} className={size === "lg" ? "h-10 w-10" : "h-6 w-6"} />
+      <Wordmark className={size === "lg" ? "text-[30px]" : undefined} />
     </span>
   );
 }

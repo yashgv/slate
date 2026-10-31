@@ -8,13 +8,18 @@ const config: Config = {
     extend: {
       fontFamily: {
         sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
-        display: ["var(--font-display)", "var(--font-sans)", "ui-sans-serif", "sans-serif"],
+        display: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
       },
       colors: {
         success: "hsl(var(--success))",
+        warning: "hsl(var(--warning))",
         rose: "hsl(var(--rose))",
         violet: "hsl(var(--violet))",
+        brand: "hsl(var(--brand))",
+        cyan: { DEFAULT: "hsl(var(--cyan))", fill: "hsl(var(--cyan-fill))" },
+        stage: { DEFAULT: "hsl(var(--stage))", foreground: "hsl(var(--stage-foreground))" },
+        sidebar: "hsl(var(--sidebar))",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -32,8 +37,13 @@ const config: Config = {
       keyframes: {
         "accordion-down": { from: { height: "0" }, to: { height: "var(--radix-accordion-content-height)" } },
         "accordion-up": { from: { height: "var(--radix-accordion-content-height)" }, to: { height: "0" } },
+        marquee: { from: { transform: "translateX(0)" }, to: { transform: "translateX(-50%)" } },
       },
-      animation: { "accordion-down": "accordion-down 0.2s ease-out", "accordion-up": "accordion-up 0.2s ease-out" },
+      animation: {
+        "accordion-down": "accordion-down 0.2s ease-out",
+        "accordion-up": "accordion-up 0.2s ease-out",
+        marquee: "marquee 48s linear infinite",
+      },
     },
   },
   plugins: [require("tailwindcss-animate")],

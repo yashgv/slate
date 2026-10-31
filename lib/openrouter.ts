@@ -1,7 +1,19 @@
-import { isGeminiActive, PLAN_MODELS, CODE_MODELS, type ModelSpec } from "./models";
+import {
+  activeProvider,
+  geminiCodeChain,
+  geminiPlanChain,
+  hasGeminiKey,
+  hasOpenRouterKey,
+  openRouterCodeChain,
+  openRouterPlanChain,
+  type ModelSpec,
+} from "./models";
 import { chatGemini } from "./gemini";
+import { log } from "./log";
+import { recordModelCall } from "./metrics";
+import { chatOllama } from "./ollama";
 
-export const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 
 export type TextPart = { type: "text"; text: string };
 export type ImagePart = { type: "image_url"; image_url: { url: string } };
@@ -47,6 +59,9 @@ export type ChatArgs = {
   /** Internal: absolute deadline derived from budgetMs. */
   until?: number;
   skipGemini?: boolean;
+  skipOllama?: boolean;
+  /** What the call is for ("plan", "code", "repair", ...): reported in run metrics and logs. */
+  purpose?: string;
 };
 
 /** Per-call limit: the model's own timeout, capped by what is left of the budget. */
@@ -60,6 +75,8 @@ export type ChatResult = {
   model: string;
   /** Models tried and why each earlier one was skipped. */
   attempts: { model: string; error: string }[];
+  /** Token counts, when the provider reports them. */
+  usage?: { prompt?: number; completion?: number };
 };
 
 export class OpenRouterError extends Error {
@@ -81,7 +98,7 @@ function headers() {
     "Content-Type": "application/json",
     // OpenRouter uses these for attribution; they are optional but polite.
     "HTTP-Referer": process.env.OPENROUTER_SITE_URL || "http://localhost:3000",
-    "X-Title": process.env.OPENROUTER_SITE_NAME || "Kinema",
+    "X-Title": process.env.OPENROUTER_SITE_NAME || "Slate",
   };
 }
 
@@ -97,7 +114,7 @@ async function callOnce(
   args: ChatArgs,
   useJsonSchema: boolean,
   useReasoning: boolean,
-): Promise<string> {
+): Promise<{ text: string; usage?: ChatResult["usage"] }> {
   const body: Record<string, unknown> = {
     model: model.id,
     messages: args.messages,
@@ -151,26 +168,114 @@ async function callOnce(
   if (!out.trim()) {
     throw new Error("Empty completion (finish_reason=" + (choice?.finish_reason ?? "?") + ")");
   }
-  return out;
+  const usage = json.usage ? { prompt: Number(json.usage.prompt_tokens) || undefined, completion: Number(json.usage.completion_tokens) || undefined } : undefined;
+  return { text: out, usage };
+}
+
+/** The prompt carries images or files, so only vision models can answer it. */
+function needsVisionFor(messages: Message[]) {
+  return messages.some(
+    (m) => Array.isArray(m.content) && m.content.some((p) => p.type === "image_url" || p.type === "file"),
+  );
+}
+
+/** What is left of the caller's time budget, measured from `started`. */
+function remainingBudget(input: ChatArgs, started: number) {
+  return input.budgetMs ? input.budgetMs - (Date.now() - started) : undefined;
 }
 
 /**
- * Walk the model chain until one succeeds.
+ * Answer with the active provider, falling back to the other cloud provider
+ * when it has a key. The fallback only gets what is left of the time budget,
+ * so a route never runs past its own deadline.
+ *
+ *   openrouter (default) -> Gemini fallback
+ *   gemini               -> OpenRouter fallback
+ *   ollama               -> OpenRouter -> Gemini
+ *
+ * Every call is measured (lib/metrics.ts) and logged by purpose.
  */
 export async function chat(input: ChatArgs): Promise<ChatResult> {
-  if (!input.skipGemini && isGeminiActive()) {
+  const started = Date.now();
+  const promptChars = input.messages.reduce(
+    (n, m) => n + (typeof m.content === "string" ? m.content.length : m.content.reduce((k, p) => k + (p.type === "text" ? p.text.length : 0), 0)),
+    0,
+  );
+  const report = (ok: boolean, r: Partial<ChatResult>) => {
+    const call = {
+      purpose: input.purpose ?? "other",
+      model: r.model ?? null,
+      ms: Date.now() - started,
+      ok,
+      attempts: (r.attempts?.length ?? 0) + (ok ? 1 : 0),
+      promptChars,
+      outputChars: r.text?.length ?? 0,
+      promptTokens: r.usage?.prompt,
+      completionTokens: r.usage?.completion,
+    };
+    recordModelCall(call);
+    log.info("model.call", call);
+  };
+  try {
+    const result = await chatAny(input);
+    report(true, result);
+    return result;
+  } catch (e: any) {
+    report(false, { attempts: e?.attempts });
+    throw e;
+  }
+}
+
+async function chatAny(input: ChatArgs): Promise<ChatResult> {
+  const started = Date.now();
+  const provider = activeProvider();
+
+  if (provider === "ollama" && !input.skipOllama) {
     try {
-      return await chatGemini(input);
-    } catch (geminiError: any) {
-      if (process.env.OPENROUTER_API_KEY?.trim()) {
-        console.warn("All Gemini models exhausted, falling back to OpenRouter:", geminiError.message);
-        const fallbackModels = input.jsonSchema ? PLAN_MODELS : CODE_MODELS;
-        return await chat({ ...input, models: fallbackModels, skipGemini: true });
-      }
-      throw geminiError;
+      return await chatOllama(input);
+    } catch (ollamaError: any) {
+      console.warn("Ollama failed, falling back to cloud providers:", ollamaError.message);
     }
   }
 
+  if (provider === "gemini" && !input.skipGemini) {
+    try {
+      return await chatGemini(input);
+    } catch (geminiError: any) {
+      const left = remainingBudget(input, started);
+      if (!hasOpenRouterKey() || (left !== undefined && left < 15_000)) throw geminiError;
+      console.warn("All Gemini models failed, falling back to OpenRouter:", geminiError.message);
+      const models = input.jsonSchema || needsVisionFor(input.messages) ? openRouterPlanChain() : openRouterCodeChain();
+      return await chatOpenRouter({ ...input, models, budgetMs: left });
+    }
+  }
+
+  // Hold back part of the budget for the Gemini fallback. Without this, a few
+  // slow free models timing out one after another use the whole budget, and
+  // the fallback that would have answered never gets called.
+  const geminiNext = !input.skipGemini && provider !== "gemini" && hasGeminiKey();
+  const reserve = geminiNext && input.budgetMs ? Math.min(75_000, Math.round(input.budgetMs * 0.35)) : 0;
+
+  try {
+    return await chatOpenRouter({ ...input, budgetMs: input.budgetMs ? input.budgetMs - reserve : undefined });
+  } catch (openRouterError: any) {
+    const left = remainingBudget(input, started);
+    if (input.signal?.aborted || !geminiNext || (left !== undefined && left < 15_000)) {
+      throw openRouterError;
+    }
+    console.warn("All OpenRouter models failed, falling back to Gemini:", openRouterError.message);
+    const models = input.jsonSchema || needsVisionFor(input.messages) ? geminiPlanChain() : geminiCodeChain();
+    try {
+      return await chatGemini({ ...input, models, budgetMs: left });
+    } catch {
+      // The OpenRouter error is the one worth showing (it names the daily cap etc.).
+      throw openRouterError;
+    }
+  }
+}
+
+/** Walk an OpenRouter model chain until one succeeds. */
+async function chatOpenRouter(input: ChatArgs): Promise<ChatResult> {
   // Check once up front: without a key every model in the chain fails the same
   // way, and repeating that N times buries the one thing the user must fix.
   headers();
@@ -178,11 +283,7 @@ export async function chat(input: ChatArgs): Promise<ChatResult> {
 
   const attempts: { model: string; error: string }[] = [];
   // Skip vision-blind models when the prompt carries images or files.
-  const needsVision = args.messages.some(
-    (m) =>
-      Array.isArray(m.content) &&
-      m.content.some((p) => p.type === "image_url" || p.type === "file"),
-  );
+  const needsVision = needsVisionFor(args.messages);
 
   const result = await walk(args.models, args, needsVision, attempts);
   if (result) return result;
@@ -202,7 +303,7 @@ export async function chat(input: ChatArgs): Promise<ChatResult> {
   if (attempts.some((a) => /HTTP (404|429|500|502|503)|timed out|overloaded/i.test(a.error)) && timeLeft() > 20_000) {
     const tried = new Set(attempts.map((a) => a.model));
     const live = (await liveFreeModels()).filter(
-      (m) => !tried.has(m.id) && (!needsVision || m.vision),
+      (m) => !tried.has(m.id) && (!needsVision || m.vision) && !isUnavailable(m.id),
     );
     const rescued = await walk(live.slice(0, 3), args, needsVision, attempts);
     if (rescued) return rescued;
@@ -229,6 +330,10 @@ async function liveFreeModels(): Promise<ModelSpec[]> {
       .filter((m: any) => (m.architecture?.output_modalities ?? ["text"]).includes("text"))
       // Moderation classifiers are free too, but they cannot write a plan.
       .filter((m: any) => !/safety|guard/i.test(m.id))
+      // Listed as free but only callable from OpenRouter's partner agent apps (403).
+      .filter((m: any) => !/^thinkingmachines\/inkling/i.test(m.id))
+      // Tiny models cannot write a Manim file or a storyboard.
+      .filter((m: any) => !/\b(nano|2\.6b|[1-4]b)\b/i.test(m.id))
       .sort((a: any, b: any) => (b.context_length ?? 0) - (a.context_length ?? 0))
       .map((m: any) => ({
         id: m.id,
@@ -244,6 +349,22 @@ async function liveFreeModels(): Promise<ModelSpec[]> {
   }
 }
 
+/**
+ * Models that answered 404 (endpoint retired, e.g. "Function not found for
+ * account") or 403 (e.g. "only available on agentic harnesses") fail the same
+ * way on every call, so each one costs a round trip per video for nothing.
+ * Remember them for an hour.
+ */
+const unavailable = new Map<string, { until: number; why: string }>();
+const UNAVAILABLE_MS = 3_600_000;
+
+function isUnavailable(id: string) {
+  const hit = unavailable.get(id);
+  if (hit && hit.until > Date.now()) return hit.why;
+  if (hit) unavailable.delete(id);
+  return null;
+}
+
 async function walk(
   models: ModelSpec[],
   args: ChatArgs,
@@ -251,8 +372,14 @@ async function walk(
   attempts: { model: string; error: string }[],
 ): Promise<ChatResult | null> {
   for (const model of models) {
+    if (args.signal?.aborted) throw new DOMException("Cancelled", "AbortError");
     if (needsVision && !model.vision) {
       attempts.push({ model: model.id, error: "skipped: no vision support" });
+      continue;
+    }
+    const down = isUnavailable(model.id);
+    if (down) {
+      attempts.push({ model: model.id, error: "skipped: " + down + " in the last hour" });
       continue;
     }
     if (args.until && args.until - Date.now() < 8000) {
@@ -265,16 +392,23 @@ async function walk(
     for (let tries = 0; tries < 3; tries++) {
       const currentTimeoutMs = callTimeout(args);
       try {
-        const text = await callOnce(model, args, useJsonSchema, useReasoning);
+        const { text, usage } = await callOnce(model, args, useJsonSchema, useReasoning);
         const problem = args.accept?.(text);
         if (problem) {
           attempts.push({ model: model.id, error: "rejected reply: " + problem });
           break;
         }
-        return { text, model: model.id, attempts };
+        return { text, model: model.id, attempts, usage };
       } catch (e: any) {
+        if (args.signal?.aborted) throw new DOMException("Cancelled", "AbortError");
         const status = e?.status ?? 0;
         const body = String(e?.body ?? e?.message ?? e);
+        // A rejected key fails the same way for every model: stop here and let
+        // the caller fall back to the other provider.
+        if (status === 401) {
+          attempts.push({ model: model.id, error: "HTTP 401: API key rejected" });
+          throw new OpenRouterError("OpenRouter rejected the API key (HTTP 401). Check OPENROUTER_API_KEY.", attempts);
+        }
         // The account-wide daily cap applies to every free model alike, so
         // walking the rest of the chain only burns time. Say so plainly.
         if (/free-models-per-day/.test(body)) {
@@ -303,6 +437,9 @@ async function walk(
             ? "timed out after " + Math.round(currentTimeoutMs / 1000) + "s"
             : String(e?.message ?? e).slice(0, 300);
         attempts.push({ model: model.id, error });
+        if (status === 404 || status === 403) {
+          unavailable.set(model.id, { until: Date.now() + UNAVAILABLE_MS, why: "HTTP " + status });
+        }
         break;
       }
     }

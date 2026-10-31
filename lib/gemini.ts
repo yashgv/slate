@@ -1,16 +1,16 @@
 import type { ModelSpec } from "./models";
 import type { ChatArgs, ChatResult, Part } from "./openrouter";
 
-export const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta";
+const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
-export class GeminiError extends Error {
+class GeminiError extends Error {
   constructor(message: string, readonly attempts: { model: string; error: string }[]) {
     super(message);
     this.name = "GeminiError";
   }
 }
 
-export function geminiApiKey(): string {
+function geminiApiKey(): string {
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!key) {
     throw new Error(
@@ -18,10 +18,6 @@ export function geminiApiKey(): string {
     );
   }
   return key;
-}
-
-export function isGeminiConfigured(): boolean {
-  return Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
 }
 
 function callTimeout(args: ChatArgs) {
@@ -47,7 +43,8 @@ async function callGeminiOnce(
   timeoutMs: number,
 ): Promise<string> {
   const apiKey = geminiApiKey();
-  const url = `${GEMINI_API_BASE}/models/${model.id}:generateContent?key=${apiKey}`;
+  // The key travels in a header, never the URL (URLs end up in logs).
+  const url = `${GEMINI_API_BASE}/models/${encodeURIComponent(model.id)}:generateContent`;
 
   const systemMessages = args.messages.filter((m) => m.role === "system");
   const conversationMessages = args.messages.filter((m) => m.role !== "system");
@@ -122,7 +119,7 @@ async function callGeminiOnce(
 
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
     body: JSON.stringify(payload),
     signal,
   });
@@ -179,6 +176,7 @@ export async function chatGemini(input: ChatArgs): Promise<ChatResult> {
   const attempts: { model: string; error: string }[] = [];
 
   for (const model of args.models) {
+    if (args.signal?.aborted) throw new DOMException("Cancelled", "AbortError");
     if (args.until && args.until - Date.now() < 5000) {
       attempts.push({ model: model.id, error: "skipped: time budget used up" });
       continue;
@@ -198,8 +196,15 @@ export async function chatGemini(input: ChatArgs): Promise<ChatResult> {
         }
         return { text, model: model.id, attempts };
       } catch (e: any) {
+        if (args.signal?.aborted) throw new DOMException("Cancelled", "AbortError");
         const status = e?.status ?? 0;
         const body = String(e?.body ?? e?.message ?? e);
+
+        // A rejected key fails the same way for every model.
+        if (status === 401 || status === 403) {
+          attempts.push({ model: model.id, error: "HTTP " + status + ": API key rejected" });
+          throw new GeminiError("Gemini rejected the API key (HTTP " + status + "). Check GEMINI_API_KEY.", attempts);
+        }
 
         // If schema rejected by model, retry without schema (relying on prompt & json mime)
         if (useSchema && (status === 400 || /response_schema|schema/i.test(body))) {

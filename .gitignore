@@ -9,3 +9,6 @@ __pycache__/
 renderer/outputs/
 renderer/.venv/
 media/
+
+# Lessons, videos and attachments (lib/store.ts)
+.data/

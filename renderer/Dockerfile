@@ -16,15 +16,15 @@ WORKDIR /app
 COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 
-COPY main.py sandbox.py motionkit.py /app/
+COPY main.py sandbox.py tracebacks.py motionkit.py /app/
 
 # Renders happen in a throwaway dir under /tmp; outputs live until the TTL.
-ENV OUTPUT_DIR=/tmp/kinema-outputs \
+ENV OUTPUT_DIR=/tmp/slate-outputs \
     RENDER_TIMEOUT=180 \
     JOB_TIMEOUT=900 \
     PYTHONUNBUFFERED=1
 
-RUN mkdir -p /tmp/kinema-outputs && chown -R manimuser:manimuser /app /tmp/kinema-outputs
+RUN mkdir -p /tmp/slate-outputs /tmp/slate-scene-cache && chown -R manimuser:manimuser /app /tmp/slate-outputs /tmp/slate-scene-cache
 
 # Never render as root.
 USER manimuser

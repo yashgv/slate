@@ -1,9 +1,11 @@
 /**
- * Free OpenRouter model registry.
+ * Model registry. OpenRouter is the primary provider (see activeProvider);
+ * Gemini chains are used when it is the primary, or as the fallback when
+ * every OpenRouter model fails and a Gemini key is present.
  *
- * Every id here is on OpenRouter's `:free` tier. Each stage declares an ordered
- * fallback chain because free endpoints are rate-limited and occasionally cold
- * -- the client walks the chain until one returns a usable answer.
+ * Every OpenRouter id here is on the `:free` tier. Each stage declares an
+ * ordered fallback chain because free endpoints are rate-limited and
+ * occasionally cold -- the client walks the chain until one returns a usable answer.
  */
 
 export type ModelSpec = {
@@ -24,7 +26,7 @@ export type ModelSpec = {
  * and it is fast enough for an interactive step. Every fallback has vision so
  * attachments never block the request.
  */
-export const PLAN_MODELS: ModelSpec[] = [
+const PLAN_MODELS: ModelSpec[] = [
   {
     id: "dots-studio/dots-3-note-preview:free",
     label: "Dots3-Note Preview",
@@ -60,14 +62,7 @@ export const PLAN_MODELS: ModelSpec[] = [
  * models on Manim by a wide margin -- they get the mobject API surface and
  * animation call signatures right far more often.
  */
-export const CODE_MODELS: ModelSpec[] = [
-  {
-    id: "nvidia/nemotron-3-super-120b-a12b:free",
-    label: "Nemotron 3 Super",
-    vision: false,
-    jsonSchema: false,
-    note: "120B MoE. Fast, reliable Python and Manim CE coder.",
-  },
+const CODE_MODELS: ModelSpec[] = [
   {
     id: "poolside/laguna-s-2.1:free",
     label: "Laguna S 2.1",
@@ -97,22 +92,23 @@ export const CODE_MODELS: ModelSpec[] = [
     reasoning: true,
     note: "550B A55B MoE deep fallback (heavy queue).",
   },
-];
-
-/**
- * REPAIR stage: the error arrives pre-diagnosed (see REPAIR_HINTS in
- * prompts.ts), so speed matters more than depth here. Nemotron 3 Super leads:
- * in testing it returned correct minimal patches in ~1.5 min while Ultra
- * regularly ran past the timeout. Ultra stays as the deep fallback.
- */
-export const FIX_MODELS: ModelSpec[] = [
   {
+    // Last: as of 2026-10-22 its free endpoint answers 404 ("Function not found
+    // for account"). Kept in case NVIDIA restores it; a 404 parks it for an hour.
     id: "nvidia/nemotron-3-super-120b-a12b:free",
     label: "Nemotron 3 Super",
     vision: false,
     jsonSchema: false,
-    note: "Fast, accurate patches for pre-diagnosed Manim errors.",
+    note: "120B MoE Python coder; free endpoint currently failing.",
   },
+];
+
+/**
+ * REPAIR stage: the error arrives pre-diagnosed (see REPAIR_HINTS in
+ * prompts.ts), so speed matters more than depth here. Nemotron 3 Super used to
+ * lead, but its free endpoint now returns 404; Ultra stays as the deep fallback.
+ */
+const FIX_MODELS: ModelSpec[] = [
   {
     id: "poolside/laguna-s-2.1:free",
     label: "Laguna S 2.1",
@@ -135,39 +131,32 @@ export const FIX_MODELS: ModelSpec[] = [
     reasoning: true,
     note: "Deep reasoning fallback for errors the others miss.",
   },
+  {
+    id: "nvidia/nemotron-3-super-120b-a12b:free",
+    label: "Nemotron 3 Super",
+    vision: false,
+    jsonSchema: false,
+    note: "Patches; free endpoint currently failing (404), so last.",
+  },
 ];
 
 /**
  * GEMINI model registry (active when GEMINI_API_KEY or GOOGLE_API_KEY is present).
  */
-export const GEMINI_PLAN_MODELS: ModelSpec[] = [
+const GEMINI_PLAN_MODELS: ModelSpec[] = [
   {
-    id: "gemini-3.8-flash",
-    label: "Gemini 3.8 Flash",
+    id: "gemini-3-flash-preview",
+    label: "Gemini 3 Flash",
     vision: true,
     jsonSchema: true,
     note: "Primary Gemini planner with native multimodal and JSON schema support.",
   },
   {
-    id: "gemini-flash-latest",
-    label: "Gemini Flash (Latest)",
+    id: "gemini-3.5-flash-lite",
+    label: "Gemini 3.5 Flash Lite",
     vision: true,
     jsonSchema: true,
-    note: "Tracks the latest stable multimodal flash model.",
-  },
-  {
-    id: "gemini-3.7-flash",
-    label: "Gemini 3.7 Flash",
-    vision: true,
-    jsonSchema: true,
-    note: "High-capability multimodal planner fallback.",
-  },
-  {
-    id: "gemini-3.6-flash",
-    label: "Gemini 3.6 Flash",
-    vision: true,
-    jsonSchema: true,
-    note: "Ultra-fast stable multimodal fallback.",
+    note: "Ultra-fast lightweight vision and planning fallback.",
   },
   {
     id: "gemini-3.5-flash",
@@ -177,42 +166,35 @@ export const GEMINI_PLAN_MODELS: ModelSpec[] = [
     note: "Reliable fast multimodal fallback.",
   },
   {
-    id: "gemini-3.1-flash-lite",
-    label: "Gemini 3.1 Flash Lite",
-    vision: true,
-    jsonSchema: true,
-    note: "Ultra-fast lightweight fallback.",
-  },
-];
-
-export const GEMINI_CODE_MODELS: ModelSpec[] = [
-  {
     id: "gemini-3.8-flash",
     label: "Gemini 3.8 Flash",
-    vision: false,
-    jsonSchema: false,
-    note: "Top-tier Manim CE Python coding, fast and accurate.",
+    vision: true,
+    jsonSchema: true,
+    note: "High-capability multimodal planner.",
   },
   {
     id: "gemini-flash-latest",
     label: "Gemini Flash (Latest)",
+    vision: true,
+    jsonSchema: true,
+    note: "Tracks the latest stable multimodal flash model.",
+  },
+];
+
+const GEMINI_CODE_MODELS: ModelSpec[] = [
+  {
+    id: "gemini-3-flash-preview",
+    label: "Gemini 3 Flash",
     vision: false,
     jsonSchema: false,
-    note: "Tracks latest stable flash model for Python generation.",
+    note: "Primary Gemini code generator, ultra-fast and accurate Manim CE Python.",
   },
   {
-    id: "gemini-3.7-flash",
-    label: "Gemini 3.7 Flash",
+    id: "gemini-3.5-flash-lite",
+    label: "Gemini 3.5 Flash Lite",
     vision: false,
     jsonSchema: false,
-    note: "Fast and reliable code generation fallback.",
-  },
-  {
-    id: "gemini-3.6-flash",
-    label: "Gemini 3.6 Flash",
-    vision: false,
-    jsonSchema: false,
-    note: "Ultra-fast code generation fallback.",
+    note: "Lightweight sub-second code generation.",
   },
   {
     id: "gemini-3.5-flash",
@@ -222,42 +204,35 @@ export const GEMINI_CODE_MODELS: ModelSpec[] = [
     note: "Stable code generation fallback.",
   },
   {
-    id: "gemini-3.1-flash-lite",
-    label: "Gemini 3.1 Flash Lite",
-    vision: false,
-    jsonSchema: false,
-    note: "Lightweight sub-second code generation fallback.",
-  },
-];
-
-export const GEMINI_FIX_MODELS: ModelSpec[] = [
-  {
     id: "gemini-3.8-flash",
     label: "Gemini 3.8 Flash",
     vision: false,
     jsonSchema: false,
-    note: "Fast, accurate patches for pre-diagnosed Manim errors.",
+    note: "Top-tier Manim CE Python coding.",
   },
   {
     id: "gemini-flash-latest",
     label: "Gemini Flash (Latest)",
     vision: false,
     jsonSchema: false,
-    note: "Latest flash model for surgical code repairs.",
+    note: "Tracks latest stable flash model for Python generation.",
   },
+];
+
+const GEMINI_FIX_MODELS: ModelSpec[] = [
   {
-    id: "gemini-3.7-flash",
-    label: "Gemini 3.7 Flash",
+    id: "gemini-3-flash-preview",
+    label: "Gemini 3 Flash",
     vision: false,
     jsonSchema: false,
-    note: "Fast surgical patches fallback.",
+    note: "Fast, accurate surgical patches for Manim errors.",
   },
   {
-    id: "gemini-3.6-flash",
-    label: "Gemini 3.6 Flash",
+    id: "gemini-3.5-flash-lite",
+    label: "Gemini 3.5 Flash Lite",
     vision: false,
     jsonSchema: false,
-    note: "Ultra-fast surgical repair fallback.",
+    note: "Sub-second lightweight repair fallback.",
   },
   {
     id: "gemini-3.5-flash",
@@ -267,24 +242,63 @@ export const GEMINI_FIX_MODELS: ModelSpec[] = [
     note: "Stable repair fallback.",
   },
   {
-    id: "gemini-3.1-flash-lite",
-    label: "Gemini 3.1 Flash Lite",
+    id: "gemini-3.8-flash",
+    label: "Gemini 3.8 Flash",
     vision: false,
     jsonSchema: false,
-    note: "Sub-second lightweight repair fallback.",
+    note: "Fast, accurate patches.",
+  },
+  {
+    id: "gemini-flash-latest",
+    label: "Gemini Flash (Latest)",
+    vision: false,
+    jsonSchema: false,
+    note: "Latest flash model for surgical code repairs.",
   },
 ];
 
-export function isGeminiActive(): boolean {
+export type Provider = "openrouter" | "gemini" | "ollama";
+
+export function hasOpenRouterKey(): boolean {
+  return Boolean(process.env.OPENROUTER_API_KEY?.trim());
+}
+
+export function hasGeminiKey(): boolean {
   return Boolean(process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim());
 }
 
-function override(envVar: string, fallback: ModelSpec[]): ModelSpec[] {
+/**
+ * Which service answers model calls. LLM_PROVIDER picks one explicitly;
+ * otherwise OpenRouter whenever its key is set, then Gemini. Ollama is opt-in
+ * (LLM_PROVIDER=ollama) because it needs a local server.
+ */
+export function activeProvider(): Provider {
+  const pick = process.env.LLM_PROVIDER?.trim().toLowerCase();
+  if (pick === "openrouter" || pick === "gemini" || pick === "ollama") return pick;
+  if (hasOpenRouterKey()) return "openrouter";
+  if (hasGeminiKey()) return "gemini";
+  return "openrouter";
+}
+
+/** Gemini is the primary provider (its model chains are used for every stage). */
+function isGeminiActive(): boolean {
+  return activeProvider() === "gemini";
+}
+
+/**
+ * A chain from an env var, else `fallback`. Ids are looked up in this stage's
+ * own list first (the same id can be listed with vision in PLAN and without in
+ * CODE). Unknown ids in a plan chain are assumed to see images: the plan chain
+ * exists to read attachments and contact sheets, and marking them blind would
+ * make every one of them skip those requests.
+ */
+function override(envVar: string, fallback: ModelSpec[], vision = false): ModelSpec[] {
   const raw = process.env[envVar];
   if (!raw) return fallback;
   const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
   if (!ids.length) return fallback;
   const known = [
+    ...fallback,
     ...PLAN_MODELS, ...CODE_MODELS, ...FIX_MODELS,
     ...GEMINI_PLAN_MODELS, ...GEMINI_CODE_MODELS, ...GEMINI_FIX_MODELS,
   ];
@@ -293,24 +307,24 @@ function override(envVar: string, fallback: ModelSpec[]): ModelSpec[] {
       known.find((m) => m.id === id) ?? {
         id,
         label: id,
-        vision: false,
+        vision,
         jsonSchema: false,
         note: "user override",
       },
   );
 }
 
-export const planChain = () =>
-  isGeminiActive()
-    ? override("GEMINI_PLAN_MODELS", GEMINI_PLAN_MODELS)
-    : override("OPENROUTER_PLAN_MODELS", PLAN_MODELS);
+/** Per-provider chains with env overrides applied; also used for cross-provider fallback. */
+export const openRouterPlanChain = () => override("OPENROUTER_PLAN_MODELS", PLAN_MODELS, true);
+export const openRouterCodeChain = () => override("OPENROUTER_CODE_MODELS", CODE_MODELS);
+export const geminiPlanChain = () => override("GEMINI_PLAN_MODELS", GEMINI_PLAN_MODELS, true);
+export const geminiCodeChain = () => override("GEMINI_CODE_MODELS", GEMINI_CODE_MODELS);
 
-export const codeChain = () =>
-  isGeminiActive()
-    ? override("GEMINI_CODE_MODELS", GEMINI_CODE_MODELS)
-    : override("OPENROUTER_CODE_MODELS", CODE_MODELS);
+export const planChain = () => (isGeminiActive() ? geminiPlanChain() : openRouterPlanChain());
 
-export const fixChain = () =>
+export const codeChain = () => (isGeminiActive() ? geminiCodeChain() : openRouterCodeChain());
+
+const fixChain = () =>
   isGeminiActive()
     ? override("GEMINI_FIX_MODELS", GEMINI_FIX_MODELS)
     : override("OPENROUTER_FIX_MODELS", FIX_MODELS);

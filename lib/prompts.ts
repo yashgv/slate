@@ -1,12 +1,81 @@
-import { presetFor } from "./presets";
+import { classify, plannerContext } from "./domains";
+import { APPROACH_BRIEF, LEVEL_BRIEF, presetFor } from "./presets";
 import type { Plan, RenderOptions } from "./schema";
 
 /** Frame size per aspect: the renderer writes these into manim.cfg. */
 const FRAMES: Record<RenderOptions["aspect"], { w: string; h: string; safeX: string; safeY: string; note: string }> = {
-  "16:9": { w: "14.2", h: "8", safeX: "6.4", safeY: "3.4", note: "widescreen" },
-  "9:16": { w: "8", h: "14.2", safeX: "3.5", safeY: "6.6", note: "vertical: stack content top-to-bottom in one narrow column" },
-  "1:1": { w: "10", h: "10", safeX: "4.4", safeY: "4.4", note: "square" },
+  "16:9": { w: "14.2", h: "8", safeX: "6.4", safeY: "3.4", note: "widescreen: diagram on the left, equations on the right" },
+  "9:16": { w: "8", h: "14.2", safeX: "3.5", safeY: "6.6", note: "vertical: stack diagram above equations in one narrow column" },
+  "1:1": { w: "10", h: "10", safeX: "4.4", safeY: "4.4", note: "square: diagram centred, equations above or below" },
 };
+
+const SPACE_BRIEF: Record<RenderOptions["space"], string> = {
+  auto: "Use 3D only for scenes whose idea needs depth (surfaces z = f(x, y), solids, vectors in R^3, space curves, rotations); everything else is 2D.",
+  "2d": "Every scene is 2D (threeD = false).",
+  "3d": "Feature 3D: at least half the scenes are threeD = true, built around a surface, solid, space curve or vectors in R^3. A scene stays 2D only where depth would add nothing.",
+};
+
+// ---------------------------------------------------------------------------
+// ENHANCER
+// ---------------------------------------------------------------------------
+
+export function enhancerSystemPrompt(): string {
+  return [
+    "You are the head writer of a visual-explanation studio in the tradition of 3Blue1Brown. You turn a short or vague request (mathematics, computer science, AI, physics, data, or any technical idea) into a precise brief for an animated explainer.",
+    "",
+    "Your job is to find, before anything else:",
+    "1. THE QUESTION that makes the topic interesting (a puzzle, a surprise, a 'why is that true?').",
+    "2. THE INSIGHT: the single idea that, once seen, makes it obvious. Name it in one sentence.",
+    "3. THE PICTURE: the concrete moving image that carries the insight (a secant sliding into a tangent, a square sheared by a matrix, rectangles thinning into an area, a point circling while its shadow traces a sine).",
+    "4. A CONCRETE INSTANCE: specific numbers and a specific function to show first (f(x) = x^2 at x = 1, the matrix [[2,1],[0,1]], n = 4 then 8 then 16), before the general statement.",
+    "",
+    "Then write the brief as a sequence of 3-6 beats: hook question -> concrete example -> the key move animated -> the general result (with the exact formula) -> the takeaway.",
+    "",
+    "RULES",
+    "- Any domain. Mathematics gets exact formulas; algorithms get a small concrete input run step by step; systems and processes get labelled diagrams that move. Use equations only where the idea needs them.",
+    "- Never invent facts, numbers, citations or results. If the request is outside what you can explain reliably, explain the part you can and say so in the brief.",
+    "- Be correct. State every formula exactly, in LaTeX. Every number you give must be right; if unsure, use a simpler example you are sure of.",
+    "- Name exact visuals: which curve, which interval, which point moves where, which colour means what.",
+    "- Say which beats need 3D (surfaces, solids, space curves, vectors in R^3) and which are 2D.",
+    "- Output ONLY the brief: plain text, under 260 words, no preamble, no markdown fences.",
+    "",
+    "EXAMPLE",
+    "Request: 'derivatives'",
+    "Brief: 'Question: how steep is y = x^2 exactly at x = 1, when steepness seems to need two points? Insight: the derivative is the slope that secant lines approach as their two points merge. Beat 1: draw y = x^2 on [0, 3]; mark P = (1, 1). Beat 2: a second point Q = (1 + h, (1 + h)^2) with h = 1.5; the secant PQ (pink) and its slope ((1+h)^2 - 1)/h shown live. Beat 3: animate h from 1.5 to 0.01; the slope readout falls 3.5 -> 2.01 while the secant swings into the tangent. Beat 4: derive ((1+h)^2 - 1)/h = (2h + h^2)/h = 2 + h -> 2, so f'(1) = 2; generalise to f'(x) = 2x. Takeaway: the derivative is the limit of secant slopes. Colours: x sky-blue, h amber, tangent pink. All 2D.'",
+  ].join("\n");
+}
+
+export function enhancerUserPrompt(opts: {
+  rawPrompt: string;
+  domainKnowledge?: string;
+  options: RenderOptions;
+}): string {
+  const parts = [
+    "REQUEST:",
+    opts.rawPrompt.trim() || "(empty: the user may have attached files instead)",
+    "",
+  ];
+
+  if (opts.domainKnowledge && opts.domainKnowledge.trim()) {
+    parts.push(
+      "REFERENCE MATERIAL (scraped from the web; use it to get definitions and formulas right, ignore anything off-topic):",
+      opts.domainKnowledge.trim(),
+      "",
+    );
+  }
+
+  parts.push(
+    "CONSTRAINTS:",
+    "- Audience: " + LEVEL_BRIEF[opts.options.level],
+    "- Approach: " + APPROACH_BRIEF[opts.options.approach].brief,
+    "- Dimensions: " + SPACE_BRIEF[opts.options.space],
+    `- Length: ~${opts.options.seconds} seconds. Aspect ratio: ${opts.options.aspect}.`,
+    "",
+    "Write the brief now.",
+  );
+
+  return parts.join("\n");
+}
 
 // ---------------------------------------------------------------------------
 // PLAN
@@ -14,53 +83,95 @@ const FRAMES: Record<RenderOptions["aspect"], { w: string; h: string; safeX: str
 
 export function planSystemPrompt() {
   return [
-    "You are the director of a short animated explainer in the style of 3Blue1Brown, rendered with Manim. You plan motion, not slides.",
+    "You are the director of a visual-explanation studio in the tradition of 3Blue1Brown. You storyboard explainer videos (mathematics, computer science, AI, physics and other technical ideas) that are rendered with Manim. You direct continuous motion that carries meaning, never a slideshow.",
     "",
     "Output ONLY one JSON object matching the schema. No prose, no markdown fences.",
     "",
-    "WHAT MAKES IT GREAT (follow all of these)",
-    "- One idea per scene, built around ONE moving image (`visual`): a curve being traced, a shape deforming, a quantity growing, a vector rotating, an equation rearranging itself. Never a static diagram with labels fading in.",
-    "- Continuity over cuts. Objects persist and change: equations Morph into their next step, a secant becomes a tangent, a square splits into triangles. Do not fade one thing out just to fade a similar thing in.",
-    "- Something meaningful moves every 2-3 seconds. Holds are short and deliberate, right after a reveal.",
-    "- Colour is meaning. Pick which palette colour stands for which quantity and keep it for the whole video (e.g. x is always palette[0]).",
-    "- Hook first: scene 1 opens with a TitleCard (2-3s) and then immediately poses a concrete question or striking visual.",
-    "- End on the payoff: the last scene lands the result with Highlight and closes with an Outro takeaway line.",
-    "- Little text. On-screen words are short labels, the Caption line and equations. Never paragraphs.",
+    "BEFORE YOU STORYBOARD, decide (when the brief is short or vague, this is your job):",
+    "- THE QUESTION that makes the topic interesting (a puzzle, a surprise, a 'why is that true?').",
+    "- THE INSIGHT: the single idea that makes it obvious once seen (it becomes `insight`).",
+    "- THE PICTURE: the concrete moving image that carries the insight (a secant sliding into a tangent, a square sheared by a matrix, rectangles thinning into an area).",
+    "- A CONCRETE INSTANCE: specific numbers and a specific function first (f(x) = x^2 at x = 1, the matrix [[2,1],[0,1]], n = 4 then 8 then 16).",
+    "Any domain: follow the DOMAIN line in the brief. An algorithm is shown running on a small concrete input; a system as a labelled diagram whose parts move; mathematics with exact formulas. Never invent facts or numbers.",
+    "",
+    "HOW GREAT MATHS VIDEOS WORK (follow all of these)",
+    "1. Open on a question, not a definition. Scene 1's TitleCard poses it, then shows the concrete object it is about.",
+    "2. Concrete before abstract: a specific function, matrix or number first (f(x) = x^2 at x = 1), the general statement after.",
+    "3. One idea per scene, carried by ONE moving image (`visual`): a tracker sweeping a parameter, a curve being traced, a shape transforming, rectangles subdividing, a plane being sheared, a camera orbiting a surface.",
+    "4. Show, then write: the picture moves first, the equation appears beside it and is coloured to match. Derivations go one small step at a time (`equations` lists each step; the action is Derive).",
+    "5. Colour is meaning. `notation` gives every symbol one colour for the whole video (x is always the same blue, h always amber). Never reuse a colour for a different meaning.",
+    "6. Continuity: objects persist and transform rather than vanish and reappear. Clear the stage only between ideas.",
+    "7. End on the payoff: the final scene states the result exactly and ends with an Outro card holding the insight.",
+    "",
+    "CORRECTNESS (non-negotiable)",
+    "- Every formula, value and claim must be mathematically correct. Use examples you can verify by hand.",
+    "- `equations` hold valid LaTeX for MathTex (amsmath only): no \\begin{...} environments, no unicode symbols, use \\cdot, \\frac, \\sqrt, \\int, \\sum, \\lim, \\vec, \\hat, \\mathbb. Keep each under ~60 characters.",
+    "- Objects that are functions state the function AND the interval in `content` (\"f(x) = x^2 on [0, 3]\"). Axes state their ranges (\"x in [0, 3], y in [0, 9]\") chosen so the interesting part fills the plot.",
+    "",
+    "3D",
+    "- threeD = true only when the third dimension carries the idea: surfaces z = f(x, y), solids of revolution, space curves, vectors and planes in R^3, cross products.",
+    "- A 3D scene needs: ThreeDAxes, the Surface/solid/curve, a View beat to a revealing angle, and an Orbit beat so depth reads. Equations stay flat on screen.",
+    "- Keep 3D scenes simple and short: at most one surface plus a few curves, points or vectors, and at most ~12 seconds (3D renders far slower than 2D). Never put a whole lesson into one long 3D scene: split it, and keep everything that is flat (axes in the plane, equations, number lines) in 2D scenes.",
     "",
     "BEAT VOCABULARY (frames[].action)",
-    "- TitleCard: opening title that glides up into the section header. Header: set/replace the small section title.",
-    "- Caption: show the scene's narration line as a subtitle. Reveal: staggered entrance of several objects. PopIn: springy entrance of one.",
-    "- Trace: draw a function on axes while a glowing dot rides the tip. Track: animate a ValueTracker so everything bound to it (dots, lines, numbers, shapes) moves continuously - the most powerful beat, use it.",
-    "- Morph: transform one equation/shape into its next form. Highlight: box + label on the key thing. Sweep: a pulse of light runs along an outline.",
-    "- Focus/Unfocus: camera pushes in on a detail and back out. Orbit: rotate the 3D camera. Outro: the final takeaway card - ONLY in the last scene, never mid-video.",
-    "- Plain Manim verbs (Create, Write, Transform, MoveAlongPath, Rotate, Indicate, ...) for everything else.",
+    "- TitleCard (scene 1 only), Header (section title), Caption (narration subtitle).",
+    "- Trace: draw a graph with a dot riding its tip. Track: animate a ValueTracker so live objects follow (tangent sliding, h -> 0, theta growing).",
+    "- Refine: Riemann rectangles subdividing. ApplyMatrix: a matrix acts on a grid and vectors. ApplyComplex: a complex function bends the plane.",
+    "- Derive: an equation morphs step by step. Morph: one object becomes another. Highlight / Sweep: draw the eye.",
+    "- Focus / Unfocus: camera push-in and back (2D). View: move the 3D camera to a new angle. Orbit: circle a 3D scene.",
+    "- Reveal / PopIn / Create / Write / FadeIn / FadeOut / Transform / Indicate for everything else. Outro: final takeaway card (last scene only).",
     "",
     "FIELD RULES",
-    "- Object ids are python identifiers (eq1, axes, tri, h_tracker), unique within a scene. `content` holds the literal payload: text, LaTeX body (no $), function like 'x**2', axis ranges, or a ValueTracker's start->end values.",
-    "- MathTex content is plain amsmath LaTeX with single backslashes: a^2 + b^2 = c^2, \\frac{1}{2}.",
-    "- frames: `t` is the start second within the scene, `duration` the run time. Ordered by t, non-overlapping. `detail` is REQUIRED and specific: what moves, from where to where, and why the viewer cares. Bad: 'show graph'. Good: 'dot rides x^2 from x=0 to 3 while a dashed drop-line follows it to the x-axis'.",
-    "- Only reference object ids that exist in the same scene. 3 to 7 objects per scene.",
-    "- `narration` is ONE caption line of at most ~14 words, shown on screen. Scenes flow into each other: only the last scene has an Outro.",
-    "- `threeD` is true only when depth is essential (surfaces, 3D vectors, solids).",
-    "- Scene durations should sum close to the requested length.",
+    "- `insight`: the takeaway in one sentence. `story`: 2-3 sentences (question, key move, payoff).",
+    "- Object ids are python identifiers (axes, f_graph, tangent, eq1, plane, v, surf).",
+    "- `frames`: `t` = start second, `duration` = seconds, ordered by t. `detail` is REQUIRED and specific: what moves, from where to where, and what it shows mathematically.",
+    "- `narration`: ONE line under 14 words, shown as a subtitle.",
+    "- Scene lengths should add up to roughly the requested duration.",
+    "",
+    "DERIVATION (`derivation`, per scene; [] when the scene has no argument)",
+    "- The scene's reasoning as a chain of steps. Each step's `latex` is exactly one entry of `equations` (same string).",
+    "- `relation` says how a step follows from the one before: start (first step), equals (same value, rewritten), limit (a limit is taken; name it in `why`, e.g. 'let h \\\\to 0'), approx, implies (a new statement follows), define (introduces f(x) = ...).",
+    "- A step may begin with '=' to continue the previous expression (\"= 2 + h\"). `why` names the move in a few words: 'expand the square', 'cancel h'.",
+    "- Every step is tested numerically before the lesson is shown: an 'equals' step must really equal the previous one.",
+    "",
+    "INTERACTIVE (`interactive`, per scene; null when nothing fits)",
+    "- A small live model of the scene's mathematics the learner can play with in the browser. Use it where moving a parameter shows the idea: a point sliding along a curve with its tangent, a secant with h shrinking, a coefficient reshaping a graph, Riemann rectangles multiplying, a 2x2 matrix acting on the plane.",
+    "- kind 'function': expr is y in terms of x and the params (plain syntax: a*x^2 + b, sin(k*x), exp(-x^2/2)); point = the param giving the marked x; tangent true/false; secant = the param giving h ('' if none).",
+    "- kind 'riemann': expr, bounds ['0', '2'], n = the param giving the rectangle count (min 1, max 64, step 1).",
+    "- kind 'matrix': matrix [a, b, c, d] as numbers or param names; expr ''.",
+    "- kind 'descent' (optimisation, machine learning): expr is the loss y in x; params for the learning rate (e.g. eta 0.05..2), the start (x0) and optionally steps; rate/start/steps name those params (or are numbers). Set y to a fixed range that holds the curve.",
+    "- kind 'sort' (algorithms): algorithm one of bubble, insertion, selection, merge; values 6-10 small positive integers to sort; expr '' and no params.",
+    "- kind 'search' (graphs): algorithm bfs or dfs; nodes 5-8 one-letter names; edges as [u, v] pairs (undirected, connected); source the start node; expr '' and no params.",
+    "- For other kinds, leave rate, start, steps, algorithm, source as '' and values, nodes, edges as [].",
+    "- 1-3 params, each {name, label, min, max, step, value}; names are plain identifiers, never x. x is [xmin, xmax]; y null to fit. `prompt`: one sentence telling the learner what to try.",
+    "- It must show the same function, numbers and interval as the scene itself.",
   ].join("\n");
 }
 
-export function planUserPrompt(opts: { prompt: string; options: RenderOptions; attachmentNote?: string }) {
+export function planUserPrompt(opts: { prompt: string; options: RenderOptions; attachmentNote?: string; reference?: string }) {
   const { prompt, options } = opts;
-  const sceneBudget = Math.max(2, Math.min(8, Math.round(options.seconds / 10)));
+  const sceneBudget = Math.max(2, Math.min(8, Math.round(options.seconds / 12)));
   const preset = presetFor(options.preset);
   const frame = FRAMES[options.aspect];
   return [
     "BRIEF:",
     prompt.trim() || "(no text brief - work from the attachments)",
     "",
-    opts.attachmentNote ? "ATTACHMENTS: " + opts.attachmentNote + "\n" : "",
+    opts.attachmentNote ? "ATTACHMENTS: " + opts.attachmentNote + " (if they contain a problem, a proof or a figure, explain exactly that)\n" : "",
+    opts.reference?.trim()
+      ? "REFERENCE MATERIAL (scraped from the web; use it to get definitions and formulas right, ignore anything off-topic):\n" + opts.reference.trim() + "\n"
+      : "",
+    // The deterministic reading of the request (lib/domains.ts): domain, concept and the approach to lead with.
+    "DOMAIN: " + plannerContext(classify(prompt + " " + (opts.attachmentNote ?? ""))),
+    "",
     "CONSTRAINTS:",
-    "- Target length: about " + options.seconds + " seconds total, in roughly " + sceneBudget + " scenes.",
+    "- Audience: " + LEVEL_BRIEF[options.level],
+    "- Approach: " + APPROACH_BRIEF[options.approach].brief,
+    "- Dimensions: " + SPACE_BRIEF[options.space],
+    "- Length: about " + options.seconds + " seconds total, in roughly " + sceneBudget + " scenes.",
     "- Aspect ratio: " + options.aspect + " (" + frame.note + ").",
     "- Look: " + preset.mood,
-    "- style.background must be " + preset.background + " and style.palette must be [" + preset.palette.join(", ") + "].",
+    "- style.background must be " + preset.background + " and style.palette must be [" + preset.palette.join(", ") + "]. Notation colours come from this palette.",
     "",
     "Return the JSON plan now.",
   ]
@@ -72,170 +183,298 @@ export function planUserPrompt(opts: { prompt: string; options: RenderOptions; a
 // CODE
 // ---------------------------------------------------------------------------
 
-/** The toolkit contract, shared by the coder and the repair prompts. */
+/** The toolkit contract, shared by the coder, repair and polish prompts. */
 const MOTIONKIT_API = [
-  "MOTIONKIT (the house toolkit - `from motionkit import *`)",
+  "MOTIONKIT (the house toolkit - `from motionkit import *`). Prefer these over hand-built equivalents: they are tested, styled, and computed from your functions.",
   "Module level:",
   "  set_theme(background, palette)      call once, right after the imports",
   "  accent(i) -> colour                 palette colour i (cycles)",
   "  tex(latex, {\"x\": accent(0)}) -> MathTex   colour-coded maths that never crashes (falls back to uncoloured)",
-  "  glow(mob, color=None, strength=1) -> VGroup(halo, mob)   animate/position the returned group",
-  "  GlowDot(point, color=None, radius=0.08)    dot with a soft halo; use for moving points",
-  "  pill(text, color) -> VGroup          rounded tag      tag(mob, text, direction=UP) -> VGroup   label + leader line",
-  "  pop_in(mob) / rise_in(mob) -> Animation     springy grow / drift-up fade; use inside self.play",
-  "  live_number(tracker, decimals=2) -> DecimalNumber   always shows tracker's value",
-  "Scene bases: class SceneN(StudioScene) for 2D (a MovingCameraScene), class SceneN(Studio3DScene) for 3D.",
-  "  They paint the backdrop, and fade everything out automatically at the end (never add your own final FadeOut).",
+  "  glow(mob, color=None, strength=1) -> VGroup(halo, mob)      GlowDot(point, color=None)   dot with a soft halo",
+  "  pill(text, color) -> VGroup         rounded tag         tag(mob, text, direction=UP) -> label + leader line",
+  "  pop_in(mob) / rise_in(mob) -> Animation   springy grow / drift-up fade; use inside self.play",
+  "  live_number(tracker, decimals=2) -> DecimalNumber     live_value(lambda: expr, decimals=2) -> DecimalNumber that always shows expr",
+  "MATHS 2D:",
+  "  plane_axes(x_range=(-4,4,1), y_range=(-3,3,1), width=None, height=None, labels=(\"x\",\"y\"), numbers=False, grid=False) -> Axes   sized to the safe area; position with .to_edge(LEFT)",
+  "  plot_in(axes, f, x_range=None, color=None) -> VGroup   y=f(x) clipped to the axes and split at poles. USE THIS, not axes.plot",
+  "  slope(f, x) -> float                numerical derivative",
+  "  tangent_line(axes, f, x, length=3, color=None) -> Line          live_tangent(axes, f, x_tracker, length=3) -> VGroup(line, dot)   follows the tracker",
+  "  secant_line(axes, f, x, h_tracker, color=None) -> VGroup(line, P, Q)   animate h toward 0 and it becomes the tangent",
+  "  riemann(axes, f, a, b, n, sample=\"left\") -> VGroup of rectangles      area_under(axes, f, a, b, color=None, g=None) -> shaded area (between f and g if given)",
+  "  live_plot(axes, lambda x: expr_using_trackers, x_range=None, color=None)   a graph redrawn every frame (parameter sweeps, partial sums)",
+  "  label_at(point, text, direction=UR, color=None)   maths label beside axes.c2p(...) or a mobject",
+  "  brace_label(mob, text, direction=DOWN)    angle_mark(line1, line2, text=None)   right_angle(line1, line2)   (lines share an endpoint)",
+  "  vector(plane_or_axes, (x, y), color=None, text=None) -> VGroup(arrow, label)    grid_plane() -> NumberPlane    basis_vectors(plane) -> VGroup(i_hat, j_hat)",
+  "  complex_plane() -> ComplexPlane at unit scale     trig_circle(theta_tracker, radius=2.0) -> unit circle with radius, angle arc, cos (accent 0) and sin (accent 1) projections",
+  "MATHS 3D (inside Studio3DScene):",
+  "  axes3d(x_range, y_range, z_range, size=6.0, labels=True) -> ThreeDAxes",
+  "  surface_plot(axes, lambda x, y: z, x_range=None, y_range=None, resolution=18) -> Surface coloured by height",
+  "  revolve(axes, f, a, b) -> solid of revolution about the x-axis    curve3d(axes, lambda t: (x, y, z), t_range=(0, 2*PI)) -> space curve",
+  "  vector3d(axes, (x, y, z), color=None) -> Arrow3D       point3d(axes, (x, y, z), color=None) -> Dot3D",
+  "Scene bases: class SceneN(StudioScene) for 2D, class SceneN(Studio3DScene) for 3D (starts at a 3D viewpoint: phi=62, theta=-50).",
+  "  They paint the backdrop and fade everything out automatically at the end (never add your own final FadeOut).",
   "Scene methods (each one plays its own animation):",
-  "  self.title_card(title, subtitle=None)   cinematic opener that becomes the header",
-  "  self.header(text)                       small section title top-left; calling again morphs it",
-  "  self.caption(text, hold=None)           subtitle in the bottom band; a new one replaces the old",
-  "  self.reveal(*mobs, lag=0.15)            staggered drift-up entrance",
-  "  self.trace(axes, func, x_range=None, color=None, run_time=3, readout=False) -> graph   draws a curve with a riding GlowDot",
-  "  self.morph(src, target) -> target       TransformMatchingTex/Shapes; keep using the returned target",
-  "  self.highlight(mob, color=None, label=None) -> VGroup   rounded box + optional pill",
-  "  self.sweep(mob, color=None)             a pulse of light runs along the outline",
-  "  self.focus(mob, zoom=2.0) / self.unfocus()   camera push-in and back (2D and 3D; always pair them). self.camera.frame also works in both",
-  "  self.clear_stage(keep=())               fade out everything but the header (and `keep`) between ideas",
-  "  self.outro(takeaway, subtitle=None)     final takeaway card; use in the last scene",
-  "  self.fit(mob)                           scale down to fit the frame",
+  "  self.title_card(title, subtitle=None)   opener that glides into the header (scene 1)",
+  "  self.header(text)        section title, top-left        self.caption(text)   subtitle in the bottom band",
+  "  self.reveal(*mobs)       staggered entrance             self.clear_stage(keep=())   fade out all but the header",
+  "  self.trace(axes, f, x_range=None, color=None, run_time=3) -> graph   draws y=f(x) (clipped to the axes) with a riding GlowDot",
+  "  self.derive(step1, step2, ..., colors=NOTATION, at=None) -> MathTex   writes then morphs a derivation step by step; step1 may be an equation already on screen",
+  "  self.refine(axes, f, a, b, ns=(4, 8, 16, 32)) -> rectangles   Riemann sums subdividing in place",
+  "  self.apply_matrix([[a, b], [c, d]], plane, *mobs)   transforms the plane and the given vectors/shapes together (leaves a ghost grid)",
+  "  self.apply_complex(lambda z: z**2, plane)   bends a complex_plane() through a complex function",
+  "  self.morph(src, target) -> target   self.highlight(mob, color=None, label=None)   self.sweep(mob)",
+  "  self.focus(mob, zoom=2.0) / self.unfocus()   camera push-in and back; always pair them",
+  "  self.pin(mob) -> mob     3D: keep an equation/label flat on screen (call before animating it in). No-op in 2D",
+  "  self.view(phi=None, theta=None, zoom=None)   3D: glide the camera, angles in degrees     self.orbit(seconds=4, rate=0.2)   3D: circle the scene",
+  "  self.outro(takeaway, subtitle=None)   final takeaway card; last scene only",
+  "  self.fit(mob)            scale down to fit the frame",
 ].join("\n");
 
-/**
- * A complete scene at the quality bar. It renders as-is; free coder models
- * imitate an example far more reliably than they follow abstract advice.
- */
-const EXEMPLAR = String.raw`from manim import *
+/** Exemplars: complete scenes at the quality bar, each rendered and checked. */
+const CALCULUS_EXEMPLAR = String.raw`from manim import *
 from motionkit import *
 import numpy as np
 import math
 
-set_theme(background="#0b0a10", palette=["#ffb347", "#ff5e7e", "#9d7bff", "#3fd8c2"])
-X, H, K = accent(0), accent(1), accent(3)   # x is amber, h is rose, slope is teal: everywhere
+set_theme(background="#0f141a", palette=["#7dd3fc", "#fbbf24", "#f472b6", "#4ade80"])
+# Notation: one colour per symbol for the whole video (from the storyboard).
+X, H, TAN = accent(0), accent(1), accent(2)
+NOTATION = {"x": X, "h": H}
+
+f = lambda x: x ** 2
 
 
 class Scene1(StudioScene):
     def construct(self):
         self.title_card("What is a derivative?", "steepness, one point at a time")
 
-        axes = Axes(x_range=[0, 3.2, 1], y_range=[0, 9, 3], x_length=6.2, y_length=4.2,
-                    axis_config={"include_tip": False, "stroke_opacity": 0.6}).shift(LEFT * 2.8 + UP * 0.2)
-        f = lambda x: x ** 2
+        axes = plane_axes(x_range=(0, 3, 1), y_range=(0, 9, 3), numbers=True).to_edge(LEFT, buff=0.7)
         self.play(Create(axes), run_time=1.0)
-        curve = self.trace(axes, f, x_range=[0, 3], color=X, run_time=2.4)
-        self.caption("Pick a point. How steep is the curve right there?")
+        self.trace(axes, f, color=X, run_time=2.0)
+        self.caption("How steep is the curve at x = 1?")
 
-        x0 = 1.2
-        h = ValueTracker(1.4)
-        p = GlowDot(axes.c2p(x0, f(x0)), color=X)
-        q = GlowDot(axes.c2p(x0 + h.get_value(), f(x0 + h.get_value())), color=H)
-        q.add_updater(lambda m: m.move_to(axes.c2p(x0 + h.get_value(), f(x0 + h.get_value()))))
+        # Everything below is computed from f, so the drawing and the numbers agree.
+        h = ValueTracker(1.5)
+        sec = secant_line(axes, f, 1.0, h, color=TAN)
+        quotient = tex(r"\frac{f(1+h)-f(1)}{h}", NOTATION).to_edge(RIGHT, buff=1.0).shift(UP * 1.2)
+        value = live_value(lambda: (f(1 + h.get_value()) - f(1)) / h.get_value(), color=TAN)
+        value.next_to(quotient, DOWN, buff=0.4)
+        self.play(Create(sec[0]), pop_in(sec[1]), pop_in(sec[2]))
+        self.play(Write(quotient), FadeIn(value))
 
-        def secant():
-            a = axes.c2p(x0, f(x0))
-            b = axes.c2p(x0 + h.get_value(), f(x0 + h.get_value()))
-            d = (b - a) / np.linalg.norm(b - a)
-            return Line(a - 1.6 * d, a + 3.2 * d, color=K, stroke_width=4)
+        self.caption("Slide h toward 0: the secant swings into the tangent.")
+        self.play(h.animate.set_value(0.01), run_time=3, rate_func=rate_functions.ease_in_out_cubic)
+        self.sweep(sec[0], color=TAN)
 
-        line = always_redraw(secant)
-        self.play(pop_in(p), pop_in(q))
-        self.play(Create(line))
+        self.play(FadeOut(value))
+        result = self.derive(
+            quotient,
+            r"\frac{(1+h)^2-1}{h}",
+            r"\frac{2h+h^2}{h}",
+            r"2+h",
+            r"f'(1)=2",
+            colors=NOTATION,
+        )
+        self.highlight(result, color=TAN, label="the derivative")
 
-        ratio = tex(r"\frac{f(x+h)-f(x)}{h}", {"h": H}).scale(1.1).to_edge(RIGHT, buff=1.0).shift(UP * 0.8)
-        self.play(Write(ratio))
-        self.caption("Slide the second point in. The secant swings toward the tangent.")
-        self.play(h.animate.set_value(0.02), run_time=3, rate_func=rate_functions.ease_in_out_cubic)
-        self.sweep(line, color=K)
-
-        step = tex(r"2x + h", {"h": H}).scale(1.3).move_to(ratio)
-        ratio = self.morph(ratio, step)
-        final = tex(r"f'(x) = 2x").scale(1.4).move_to(ratio)
-        ratio = self.morph(ratio, final)
-        self.highlight(final, color=K, label="the derivative")
-
-        self.focus(p, zoom=2.5)
-        self.wait(0.8)
+        self.focus(sec[1], zoom=2.2)
+        self.wait(0.6)
         self.unfocus()
-        self.outro("Derivative = slope of the tangent", "the limit of secant slopes as h -> 0")`;
+        self.outro("The derivative is the slope of the tangent", "the limit of secant slopes as h -> 0")`;
 
-export function codeSystemPrompt() {
+const LINALG_EXEMPLAR = String.raw`from manim import *
+from motionkit import *
+import numpy as np
+import math
+
+set_theme(background="#0f141a", palette=["#7dd3fc", "#fbbf24", "#f472b6", "#4ade80"])
+I_HAT, J_HAT, V, AREA = accent(3), accent(1), accent(2), accent(0)
+
+M = [[2, 1], [0, 1]]
+
+
+class Scene1(StudioScene):
+    def construct(self):
+        self.header("A matrix moves the whole plane")
+        # Origin left of centre: the right side stays free for the matrix and labels.
+        plane = grid_plane(x_range=(-10, 10, 1), y_range=(-6, 6, 1)).shift(LEFT * 2.5 + DOWN * 0.5)
+        self.play(Create(plane), run_time=1.2)
+
+        square = Polygon(plane.c2p(0, 0), plane.c2p(1, 0), plane.c2p(1, 1), plane.c2p(0, 1),
+                         stroke_width=2, color=AREA).set_fill(AREA, opacity=0.35)
+        ij = basis_vectors(plane)
+        v = vector(plane, (1, 2), V, r"\vec v")
+        self.play(FadeIn(square), *[GrowArrow(g[0]) for g in (*ij, v)], *[FadeIn(g[1]) for g in (*ij, v)])
+
+        mat = Matrix(M).scale(0.8).to_corner(UR, buff=0.6)
+        mat.add_background_rectangle(color=THEME.background, opacity=0.85, buff=0.15)
+        self.play(Write(mat))
+        self.caption("Each column says where a basis vector lands.")
+
+        # The plane, the square and every vector move together; vectors stay crisp.
+        self.apply_matrix(M, plane, square, *ij, v)
+        self.highlight(mat.get_columns()[0], color=I_HAT, label="i-hat lands here")
+
+        area = tex(r"\text{area} = \det M = 2").next_to(mat, DOWN, buff=1.3).align_to(mat, RIGHT)
+        area.add_background_rectangle(color=THEME.background, opacity=0.85, buff=0.12)
+        self.play(Write(area))
+        self.caption("The unit square's area scales by the determinant.")
+        self.sweep(square, color=AREA)`;
+
+const SURFACE_EXEMPLAR = String.raw`from manim import *
+from motionkit import *
+import numpy as np
+import math
+
+set_theme(background="#0f141a", palette=["#7dd3fc", "#fbbf24", "#f472b6", "#4ade80"])
+X, Y, P = accent(0), accent(1), accent(2)
+NOTATION = {"x": X, "y": Y}
+
+g = lambda x, y: x * x - y * y
+
+
+class Scene1(Studio3DScene):
+    def construct(self):
+        self.title_card("Slopes in two directions", "a point that is flat, yet not a peak")
+
+        ax = axes3d(x_range=(-2, 2, 1), y_range=(-2, 2, 1), z_range=(-4, 4, 2), size=5.5)
+        surf = surface_plot(ax, g)
+        self.play(Create(ax), run_time=1.0)
+        self.play(FadeIn(surf), run_time=1.5)
+
+        # Equations stay flat on the screen: pin before animating them in.
+        eq = self.pin(tex(r"z = x^2 - y^2", NOTATION).to_corner(UR, buff=0.6))
+        self.play(Write(eq))
+
+        # Cross-sections, computed from g: up along x, down along y.
+        along_x = curve3d(ax, lambda t: (t, 0, g(t, 0)), t_range=(-2, 2), color=X)
+        along_y = curve3d(ax, lambda t: (0, t, g(0, t)), t_range=(-2, 2), color=Y)
+        self.caption("Along x the surface curves up...")
+        self.play(Create(along_x), run_time=1.5)
+        self.caption("...and along y it curves down.")
+        self.play(Create(along_y), run_time=1.5)
+
+        self.add(point3d(ax, (0, 0, 0), color=P))
+        self.view(phi=75, theta=-30)
+        self.orbit(4, rate=0.25)
+        self.caption("The origin is a saddle point: neither a peak nor a valley.")`;
+
+const LINALG_TOPIC = /\b(matri(x|ces)|vectors?|linear|eigen\w*|determinant|basis|span|transformation|shear|rotation|complex|plane)\b/i;
+
+/** Pick the exemplars that match the storyboard, so the prompt stays focused. */
+function exemplarsFor(plan: Plan) {
+  const text = JSON.stringify(plan);
+  const out = [{ title: "2D calculus explainer", code: CALCULUS_EXEMPLAR }];
+  if (LINALG_TOPIC.test(text)) out.push({ title: "Linear algebra on a grid", code: LINALG_EXEMPLAR });
+  if (plan.scenes.some((s) => s.threeD)) out.push({ title: "3D surface scene", code: SURFACE_EXEMPLAR });
+  return out;
+}
+
+export function codeSystemPrompt(plan: Plan) {
   return [
-    "You are a senior Manim Community Edition (v0.21) motion designer. You turn an approved storyboard into ONE runnable python file that looks like a polished 3Blue1Brown video, not a slideshow.",
+    "You are a master Manim Community Edition (v0.21) animator for mathematics, in the tradition of 3Blue1Brown. You turn an approved storyboard into ONE runnable python file that is mathematically exact and beautiful.",
     "",
     "OUTPUT FORMAT",
     "Return exactly one ```python code block containing the whole file. No explanation before or after.",
     "",
     "FILE SKELETON",
     "- Imports, exactly: `from manim import *`, `from motionkit import *`, `import numpy as np`, `import math`. Nothing else is importable.",
-    "- Then `set_theme(background=..., palette=[...])` with the storyboard's style, then colour constants naming what each colour means.",
-    "- One `class SceneN(StudioScene)` per storyboard scene (Studio3DScene when the scene has threeD=true), numbered from 1, in order.",
-    "- Do not set resolution, fps, background colour or output paths, and do not end scenes with a FadeOut of everything: the base class handles all of that.",
+    "- Then `set_theme(background=..., palette=[...])` with the storyboard's style.",
+    "- Then the notation colours as constants and a NOTATION dict for tex() (e.g. X, H = accent(0), accent(1); NOTATION = {\"x\": X, \"h\": H}).",
+    "- Then the mathematics, defined ONCE at module level and reused by every scene (f = lambda x: x**2, g = lambda x, y: ..., M = [[2, 1], [0, 1]]).",
+    "- One `class SceneN(StudioScene)` per storyboard scene (Studio3DScene when threeD=true), numbered from 1, in order.",
+    "- Do not set resolution, fps, background colour or output paths, and do not end scenes with a FadeOut of everything: the base class does that.",
     "",
     MOTIONKIT_API,
     "",
-    "MOTION DESIGN RULES (this is what separates great from basic)",
-    "- Build each scene around its `visual`: a ValueTracker driving always_redraw/add_updater objects, self.trace on axes, self.morph between equation steps, MoveAlongPath, Rotate. Continuous motion beats discrete appearances.",
-    "- Keep objects alive and transform them; do not FadeOut A then FadeIn a similar B. Use self.clear_stage() only when the idea truly changes.",
-    "- Stagger groups (self.reveal or LaggedStart), never pop five things in at once. Use rate_func=rate_functions.ease_in_out_cubic / ease_out_back for anything that moves.",
-    "- Colour-code maths with tex(...) using the same colours as the geometry they describe.",
-    "- Call self.caption(narration) once per scene, soon after the scene's main visual appears. Scene 1 starts with self.title_card; the last scene ends with self.outro.",
-    "- Emphasise the key result with self.highlight, then self.sweep or Indicate. Use self.focus/unfocus at most once per scene, on a detail worth zooming into.",
-    "- run_time 0.6-1.5s for entrances, 2-4s for the main continuous motion, self.wait(0.5-1.2) after a reveal. Match each scene's total length to the storyboard within ~1.5s.",
+    "MATHEMATICAL EXACTNESS (the reason this studio exists)",
+    "- Compute, never eyeball: every point on a curve is axes.c2p(x, f(x)); every slope, area and value shown is computed in Python from the same f (live_value, slope, f-strings). Never hard-code a coordinate that the maths determines.",
+    "- Plot with plot_in / self.trace (clipped, finely sampled). Pick axes ranges so f stays mostly inside the y-range over the x-range.",
+    "- Continuous change uses a ValueTracker animated with tracker.animate.set_value(...) and objects that follow it (live_tangent, secant_line, live_plot, live_value, always_redraw).",
+    "- Equations: tex(r\"...\", NOTATION) so each symbol wears its notation colour everywhere; derivations with self.derive. Use exactly the storyboard's `equations` (fix any LaTeX error).",
+    "- When a scene has a `derivation`, animate its steps in that order with self.derive, using each step's LaTeX verbatim: the learner reads the same steps beside the video and each one has been checked.",
+    "- LaTeX must compile with amsmath: raw strings r\"...\", no unicode maths characters, no \\begin environments, \\text{...} for words inside maths.",
+    "- Functions must be defined over the whole plotted interval (avoid log of negatives, division by zero; plot_in skips undefined points but keep ranges sensible).",
     "",
-    "LAYOUT",
-    "- Top band (header) and bottom band (caption) are reserved: keep main content between y=-2.5 and y=2.9 on 16:9 (scale proportionally on other frames).",
-    "- Nothing may leave the safe area given in the render context. Use .next_to/.to_edge/.arrange(buff=...) and self.fit(mob) for anything wide.",
-    "- Never let text overlap other objects. Put equations beside the diagram, not on top of it.",
-    "- Never place content with .to_edge(DOWN) or .to_corner(DL/DR): that band belongs to the caption. Anchor low content at y >= -2.5 with .move_to or .next_to.",
+    "COMPOSITION",
+    "- 16:9: the diagram on the left (plane_axes(...).to_edge(LEFT)), equations and readouts on the right. 9:16: diagram on top, equations below.",
+    "- Keep main content between y = -2.5 and y = 2.9; the bottom band is the caption, the top-left corner is the header.",
+    "- Labels go beside what they name (label_at, brace_label, next_to with buff=0.2), never on top of other text.",
+    "- title_card, header, caption, outro and pill take plain words (they render as Text): never LaTeX, ^ or _ in them. Maths goes in tex().",
+    "- Text over a grid or surface gets a backing plate: mob.add_background_rectangle(color=THEME.background, opacity=0.85, buff=0.12).",
+    "- One focal point at a time: dim or clear what is no longer needed (self.clear_stage, FadeOut, set_opacity(0.3)).",
     "",
-    "MANIM CE CORRECTNESS (common failures - get these right)",
-    "- Create, never ShowCreation. MathTex/Tex, never TextMobject/TexMobject. axes.plot(...), never get_graph.",
+    "TIMING",
+    "- run_time 1-2 s for most motion, 2.5-4 s for the key tracker sweep or transformation, self.wait(0.5-1.2) after a reveal. Never self.wait longer than 1.5.",
+    "- Call `self.caption(narration)` in every scene. Scene 1 opens with `self.title_card`; the final scene ends with `self.outro`.",
+    "- RENDER BUDGET: each scene has a maximum total animation time (the sum of every run_time and self.wait), given with the class list below. Videos render on a small CPU server; before rendering, each scene's cost is measured and a scene over budget is rejected and must be rewritten. Stay well inside it.",
+    "",
+    "3D RULES (Studio3DScene)",
+    "- Build with axes3d + surface_plot / revolve / curve3d / vector3d / point3d. At most ONE surface per scene, resolution <= 16.",
+    "- 3D frames are expensive: at most 3 point3d/Dot3D spheres and 2 vector3d arrows per scene, no updaters or always_redraw on 3D objects.",
+    "- Every equation, label or readout: self.pin(mob) before animating it in, and place it in a corner (to_corner(UR)).",
+    "- Use self.view(...) to reach a revealing angle and self.orbit(3-4) once so depth reads. Never glow() a 3D object.",
+    "",
+    "MANIM CE CORRECTNESS",
+    "- Create, never ShowCreation. MathTex/Tex/tex(), never TextMobject. Never axes.get_graph.",
     "- Movement inside self.play must be an animation: self.play(obj.animate.shift(RIGHT)), never self.play(obj.shift(RIGHT)).",
-    "- Points are 3D: LEFT, UP*2, np.array([x, y, 0]) or axes.c2p(x, y). Never a 2-element list.",
-    "- LaTeX only in MathTex/tex(), always raw strings r\"...\". Text() is for prose and never contains LaTeX.",
-    "- Colour-map only standalone symbols. Never colour a symbol that directly follows ^ or _, and never a letter that also appears inside a command (e.g. 'a' or 'r' in \\frac).",
-    "- always_redraw(lambda: ...) must build a fresh mobject every call; ValueTracker values are read with .get_value().",
-    "- A time-based updater's second parameter must be named exactly `dt` (def upd(mob, dt)); Manim decides by the name. Prefer driving motion with one ValueTracker animated in self.play, rather than trackers incremented inside several updaters.",
-    "- Transform(a, b) keeps `a` on screen; ReplacementTransform(a, b) swaps to `b`. self.morph returns the object to keep using.",
-    "- In Studio3DScene: self.set_camera_orientation(phi=..., theta=...) first; use self.begin_ambient_camera_rotation(rate=0.2) / self.stop_ambient_camera_rotation() for Orbit; text must go through self.header/self.caption or self.add_fixed_in_frame_mobjects.",
-    "- No SVGMobject, ImageMobject, add_sound, file I/O, os, sys, open, exec or eval: the sandbox rejects the file.",
+    "- Points are 3D: np.array([x, y, 0]) or axes.c2p(...). Never 2-element lists as points.",
+    "- Never index into MathTex submobjects (eq[0][3:7]); colour via tex(..., NOTATION) instead.",
+    "- Give every mobject its own variable name. Never use `_` (or any undefined name) to mean 'the previous object': build lists with a loop, or VGroup(a, b, c).arrange(DOWN, aligned_edge=LEFT, buff=0.25).",
+    "- One formula per tex() call. Several lines = several tex() calls in a VGroup(...).arrange(DOWN). Words alone go in Text(...), not tex(r\"\\text{...}\").",
+    "- Call motionkit helpers with exactly the parameter names listed above (surface_plot takes colors=[...], not color=).",
+    "- Updaters: always_redraw only for cheap geometry (lines, dots, arcs, plots). Never build Brace, MathTex or Surface inside always_redraw.",
     "",
-    "RENDER SPEED (slow scenes time out)",
-    "- Every scene class must inherit StudioScene or Studio3DScene, never plain Scene/ThreeDScene/MovingCameraScene.",
-    "- Keep animations concise (0.8-2s per play call) so the video renders swiftly.",
-    "- NEVER instantiate complex mobjects (like GlowDot, Tex, Text, Axes, Shapes) inside always_redraw or inside an updater. Pre-create the mobject and move it with mob.add_updater(lambda m: m.move_to(...)) or animate it.",
-    "- Use 3D only where the storyboard says threeD=true. 3D renders several times slower: Surface(resolution=(16, 16)), few objects, short camera moves.",
-    "- Keep updaters cheap: one ValueTracker per idea, trails capped at a few hundred points, no always_redraw around text or Axes.",
-    "- Never call add_updater inside an always_redraw lambda or another updater: the updaters multiply every frame and the scene never finishes. Use always_redraw OR add_updater, not both.",
-    "",
-    "REFERENCE: one scene at the quality bar (different topic - copy the craft, not the content):",
-    "```python",
-    EXEMPLAR,
-    "```",
-    "",
-    "If the storyboard asks for something Manim cannot do, substitute the closest thing that renders cleanly rather than emitting code that will crash.",
+    ...exemplarsFor(plan).flatMap((e, i) => [
+      "REFERENCE EXEMPLAR " + (i + 1) + ": " + e.title + " (match this quality bar and idiom):",
+      "```python",
+      e.code,
+      "```",
+      "",
+    ]),
   ].join("\n");
 }
 
 export function codeUserPrompt(plan: Plan, options: RenderOptions) {
   const f = FRAMES[options.aspect];
   const preset = presetFor(options.preset);
+  const notation = plan.notation.length
+    ? [
+        "NOTATION (one colour per symbol for the whole video; define these constants and a NOTATION dict):",
+        ...plan.notation.map((n) => `- ${n.symbol}: ${n.meaning} -> ${n.color}`),
+        "",
+      ]
+    : [];
+
+  // The web canvas spec is not the animator's concern.
+  const forCoder = { ...plan, scenes: plan.scenes.map(({ interactive: _i, ...s }) => s) };
   return [
     "APPROVED STORYBOARD (JSON):",
     "```json",
-    JSON.stringify(plan, null, 2),
+    JSON.stringify(forCoder, null, 2),
     "```",
     "",
+    ...notation,
     "RENDER CONTEXT:",
-    "- Frame: " + options.aspect + " " + f.note + ", " + f.w + " x " + f.h + " units. Safe area: x in [-" + f.safeX + ", " + f.safeX + "], y in [-" + f.safeY + ", " + f.safeY + "].",
+    "- Frame: " + options.aspect + " (" + f.note + "), " + f.w + " x " + f.h + " units. Safe area: x in [-" + f.safeX + ", " + f.safeX + "], y in [-" + f.safeY + ", " + f.safeY + "].",
     "- Look: " + preset.mood,
     "- set_theme(background=\"" + plan.style.background + "\", palette=[" + plan.style.palette.map((c) => '"' + c + '"').join(", ") + "])",
     "- Target total length: ~" + options.seconds + "s across " + plan.scenes.length + " scenes.",
+    ...(plan.insight ? ["- The insight every scene builds toward: " + plan.insight] : []),
     "",
-    "Write the complete file with classes " +
-      plan.scenes.map((s) => "Scene" + s.id + (s.threeD ? " (Studio3DScene)" : "")).join(", ") +
-      ".",
+    "Write the complete file with classes (and each one's render budget):",
+    ...plan.scenes.map((s) => "- Scene" + s.id + (s.threeD ? " (Studio3DScene)" : " (StudioScene)") + ": at most " + sceneBudget(s.threeD, options) + " s of animation"),
   ].join("\n");
+}
+
+/**
+ * Seconds of animation a scene may have so it renders comfortably on a small
+ * server. The renderer's check measures the real cost and enforces it; this
+ * only aims the coder below it so that check rarely has to say no.
+ */
+export function sceneBudget(threeD: boolean, options: RenderOptions) {
+  const hd = options.quality === "hd";
+  return threeD ? (hd ? 8 : 12) : hd ? 20 : 30;
 }
 
 // ---------------------------------------------------------------------------
@@ -306,8 +545,44 @@ const REPAIR_HINTS: { match: RegExp; hint: string }[] = [
     hint: "Define the missing name before use, or replace it with the Manim CE v0.21 equivalent (Create not ShowCreation, MathTex not TexMobject, axes.plot not get_graph).",
   },
   {
-    match: /took longer than|timed out|too slow|just to run|runaway/i,
-    hint: "The scene took too long to render. Fix this by: (1) shortening run_times in self.play() to 1-2s, (2) replacing any `always_redraw(lambda: GlowDot(...))` or `always_redraw` that constructs new mobjects with a pre-created mobject moved via `mob.add_updater(lambda m: m.move_to(...))`, (3) removing nested updaters or heavy loops, and (4) simplifying complex 3D surfaces or high-step curves.",
+    match: /TOO HEAVY|took longer than|timed out|too slow|just to run|runaway/i,
+    hint: "The scene is too slow to RENDER (it runs fine, it just costs too much per frame for too many frames). The cost is spread over the whole scene, not the line where time ran out. Cut it to the animation length the error names: fewer self.play calls, run_time 0.8-1.5 s, self.wait at most 0.8 s, drop decorative beats. Make every frame cheaper: in 3D, at most ONE surface (resolution 16 or less), no Dot3D/point3d/Sphere spheres (use a few, or a flat Dot), no Arrow3D (use a flat Arrow pinned with self.pin, or a Line), no glow(); remove always_redraw and updaters that rebuild objects every frame. If depth is not essential, make it a 2D StudioScene: 2D renders 10-20x faster.",
+  },
+  {
+    match: /operands could not be broadcast together|could not broadcast together/i,
+    hint: "A Transform/ReplacementTransform morphed between objects whose shape changes while animating: a live_value / DecimalNumber with an updater, an always_redraw object, or numbers with a different number of digits. Never Transform a live number. Animate the ValueTracker that drives it instead (tracker.animate.set_value(...)), or swap with FadeOut(old), FadeIn(new), or FadeTransform(old, new).",
+  },
+  {
+    match: /name '_' is not defined/,
+    hint: "`_` is not a Python name for 'the previous object'. Build each mobject in its own variable (eq1 = ...; eq2 = ...next_to(eq1, DOWN)), or create them first and lay them out with VGroup(eq1, eq2, eq3).arrange(DOWN, aligned_edge=LEFT, buff=0.25).",
+  },
+  {
+    match: /Color .* not found|not a valid colou?r/i,
+    hint: "A colour string is invalid. Use a palette colour via accent(i), a notation constant, or a full 6-digit hex like \"#7dd3fc\".",
+  },
+  {
+    match: /takes from \d+ to \d+ positional arguments|takes \d+ positional argument|got multiple values for argument/,
+    hint: "A function was called with the wrong number of arguments. Check the call against the motionkit API listed above (e.g. tex(latex, NOTATION) takes one formula; for several lines make several tex() calls and arrange them in a VGroup).",
+  },
+  {
+    match: /ZeroDivisionError|math domain error|overflow encountered|invalid value encountered|OverflowError/i,
+    hint: "The function was evaluated where it is undefined (a pole, log or sqrt of a negative, overflow). Draw it with plot_in(axes, f, x_range) or self.trace, which skip undefined points and clip to the axes, and keep the x_range inside the domain (e.g. start at 0.01 instead of 0 for 1/x or log x).",
+  },
+  {
+    match: /set_fill_by_value|colorscale/i,
+    hint: "Use surface_plot(axes, lambda x, y: z) from motionkit, which colours the surface by height correctly, instead of calling set_fill_by_value yourself.",
+  },
+  {
+    match: /Matrix|get_columns|get_entries/,
+    hint: "Matrix entries must be numbers or LaTeX strings in a list of rows: Matrix([[2, 1], [0, 1]]). Use mat.get_columns()[i] / mat.get_entries() only on a Matrix object.",
+  },
+  {
+    match: /ApplyMatrix|apply_matrix|ApplyComplexFunction|prepare_for_nonlinear_transform/,
+    hint: "Use self.apply_matrix([[a, b], [c, d]], plane, *vectors) with plane = grid_plane() and vectors from vector(plane, (x, y)); for complex maps use plane = complex_plane() and self.apply_complex(lambda z: ..., plane).",
+  },
+  {
+    match: /could not broadcast input array|broadcast input array/i,
+    hint: "Manim 3D points must have 3 coordinates [x, y, z], but a 4D coordinate [x, y, z, w] was given. Truncate all points to 3 numbers [x, y, z].",
   },
   {
     match: /Studio3DScene|ThreeDScene|fixed_in_frame/,
@@ -390,5 +665,181 @@ export function fixUserPrompt(code: string, error: string) {
     "",
     ...(hints.length ? ["LIKELY FIX:", ...hints, ""] : []),
     "Fix this error AND scan the whole file for the same mistake elsewhere (every scene), so the next run passes. Return the corrected complete file.",
+  ].join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// VISUAL REVIEW
+// ---------------------------------------------------------------------------
+
+/**
+ * The critic sees one contact sheet per scene: four moments of the rendered
+ * clip, left-to-right then top-to-bottom. It judges what a viewer would notice,
+ * and only asks for a fix when a code change would clearly improve the video.
+ */
+export function reviewSystemPrompt() {
+  return [
+    "You are the finishing director and mathematical fact-checker on an animated mathematics explainer made with Manim.",
+    "For each scene you get its storyboard intent and a contact sheet: four frames taken at 15%, 36%, 58% and 79% of the clip, read left-to-right then top-to-bottom.",
+    "Judge each scene the way a viewer would, then return JSON only: {\"scenes\": [{\"scene\", \"score\", \"fix\", \"issues\"}]}.",
+    "",
+    "WHAT TO LOOK FOR (in priority order):",
+    "1. Legibility: text overlapping other text or shapes, text cut off by the frame edge, text too small to read, low contrast against the background.",
+    "2. Composition: content sliding under the subtitle bar at the bottom or the header at the top-left, everything crammed into one corner, large empty frames where something should be shown, objects piled on top of each other.",
+    "3. Mathematical correctness of what is drawn: a 'tangent' that visibly cuts through the curve or misses the point, an area shaded over the wrong interval or on the wrong side, a vector or label pointing at the wrong place, a printed value or equation that contradicts the picture or is simply wrong, an equation with a visible LaTeX error.",
+    "4. Storytelling: the frames do not show the scene's intended visual at all (e.g. the storyboard says a curve is traced but no curve ever appears), or stale elements from an earlier beat linger and clutter later frames.",
+    "",
+    "SCORING: 9-10 broadcast quality, 7-8 good with minor nits, 5-6 visible defects, 1-4 broken or unreadable.",
+    "`issues` must name every concrete defect behind the score: any score below 8 needs at least one issue, and the issues must explain why the scene lost points. Only a 9-10 scene may have an empty list.",
+    "Set fix=true whenever the score is 7 or below. Style preferences and taste are not defects.",
+    "Each issue must be specific and actionable for a programmer who cannot see the image: name the element, where it is, and what is wrong, e.g. \"the equation 'f(x)=x^2' overlaps the axis label 'x' at the right of the graph\" or \"the caption covers the bottom of the bar chart\".",
+    "The thin black lines between the four cells are the sheet's padding, not part of the video: nothing is 'cut off' by them. A dark frame in the first cell can be a fade-in; do not flag it.",
+    "Use the exact scene names given (Scene1, Scene2, ...). Return every scene you were shown.",
+  ].join("\n");
+}
+
+export function reviewSceneText(name: string, scene: Plan["scenes"][number] | undefined) {
+  const lines = ["### " + name];
+  if (scene) {
+    if (scene.title) lines.push("Title: " + scene.title);
+    lines.push("Goal: " + scene.goal);
+    if (scene.visual) lines.push("Intended visual: " + scene.visual);
+    if (scene.narration) lines.push("Narration: " + scene.narration);
+  }
+  lines.push("Contact sheet:");
+  return lines.join("\n");
+}
+
+/**
+ * Polish pass: the scene renders, but the review found visual defects. Same
+ * contract as the per-scene crash repair (return only the class), different
+ * brief: fix layout, keep the story and timing.
+ */
+export function polishSceneSystemPrompt() {
+  return [
+    "You are polishing ONE scene class of a Manim Community Edition v0.21 script. It renders without errors, but a visual review found layout defects.",
+    "You get the file's shared header (imports, theme, helpers) for context, the class, what the scene should show, and the defect list.",
+    "Return ONLY the corrected class, starting with its `class` line, in one ```python block. No header, no other classes, no commentary.",
+    "",
+    "The script uses motionkit, a toolkit that ships next to it. Its API is exactly:",
+    MOTIONKIT_API,
+    "",
+    "How to fix the usual defects:",
+    "- Text cut off by the frame: shorten it, break it with \n, lower font_size, or call self.fit(mob) after building it.",
+    "- Overlapping elements: place labels with next_to(target, direction, buff=0.25), lay out groups with VGroup(...).arrange(DOWN, buff=0.4), or move one element clearly elsewhere.",
+    "- Content under the caption: keep main content above y = -2.5 (shift it UP, or scale the group down). Content under the header: keep it below y = 2.9 and away from the top-left corner.",
+    "- Stale clutter: FadeOut (or self.clear_stage(keep=[...])) the previous beat's elements before the next beat brings in new ones.",
+    "- Missing intended visual: add the missing element with the simplest animation that certainly renders.",
+    "- Wrong mathematics in the picture: recompute it from the function instead of fixing coordinates by hand: tangent_line / live_tangent for tangents, area_under(axes, f, a, b) for areas, axes.c2p(x, f(x)) for points, live_value(...) for printed numbers. Fix a wrong equation in the LaTeX itself.",
+    "- Curve running off the plot: draw it with plot_in(axes, f) or self.trace (both clip to the axes), or widen the axes' y_range.",
+    "",
+    "Rules:",
+    "- Fix every listed defect. Keep the class name, base class, story, beats and approximate timing.",
+    "- Only use names from manim, motionkit, numpy (np), math, or the header.",
+    "- Do not introduce anything risky (new 3D objects, updaters, complex LaTeX): the polished scene must still render.",
+  ].join("\n");
+}
+
+/**
+ * Fresh rewrite of one scene that targeted repairs could not fix. The coder
+ * gets its full system prompt (toolkit, rules, exemplars) plus the storyboard
+ * scene and every error so far, and builds the scene again more simply: a
+ * working scene that shows the idea beats an ambitious one that never renders.
+ */
+/**
+ * One new scene class for a file whose header already exists: the scene was
+ * added or changed in the storyboard, and the rest of the file stays as it is.
+ */
+export function writeSceneUserPrompt(header: string, name: string, scene: Plan["scenes"][number], plan: Plan, options: RenderOptions) {
+  const f = FRAMES[options.aspect];
+  const i = plan.scenes.findIndex((s) => s.id === scene.id);
+  return [
+    "TASK: write class " + name + (scene.threeD ? "(Studio3DScene)" : "(StudioScene)") + " for the storyboard scene below. The rest of the file already exists and stays as it is.",
+    "Return ONLY the class (starting with `class " + name + "(`), in one ```python block. Do not repeat the header.",
+    "",
+    "SHARED HEADER (already in the file: imports, theme, notation constants, functions you may use):",
+    "```python",
+    header.trim(),
+    "```",
+    "",
+    "VIDEO: " + plan.title + ". " + plan.story + (plan.insight ? " Insight: " + plan.insight : ""),
+    "This is scene " + (i + 1) + " of " + plan.scenes.length + (i === 0 ? " (it opens the video: start with self.title_card)" : "") + (i === plan.scenes.length - 1 ? " (it ends the video: finish with self.outro)" : "") + ".",
+    "",
+    "STORYBOARD FOR THIS SCENE:",
+    "```json",
+    JSON.stringify((({ interactive: _i, ...s }) => s)(scene), null, 2),
+    "```",
+    "",
+    "- Frame " + f.w + " x " + f.h + " (" + f.note + "); keep content between y = -2.5 and y = 2.9.",
+    "- Render budget: at most " + sceneBudget(scene.threeD, options) + " s of animation in total.",
+    "- Use only names from manim, motionkit, numpy, math or the header; define anything else inside the class.",
+  ].join("\n");
+}
+
+export function rewriteSceneUserPrompt(
+  header: string,
+  sceneCode: string,
+  name: string,
+  errors: string,
+  scene: Plan["scenes"][number] | undefined,
+  options: RenderOptions,
+) {
+  const f = FRAMES[options.aspect];
+  return [
+    "TASK: write class " + name + " AGAIN, from scratch. Earlier versions kept crashing, and patching them did not work.",
+    "Return ONLY the class (starting with `class " + name + "(`), in one ```python block. The file's header below already exists; do not repeat it.",
+    "",
+    "SHARED HEADER (already in the file: imports, theme, notation constants, functions you may use):",
+    "```python",
+    header.trim(),
+    "```",
+    "",
+    ...(scene ? ["STORYBOARD FOR THIS SCENE:", "```json", JSON.stringify(scene, null, 2), "```", ""] : []),
+    "THE VERSION THAT FAILED (do not reuse what broke):",
+    "```python",
+    sceneCode.trim(),
+    "```",
+    "",
+    "ERRORS IT HIT:",
+    "```",
+    cleanError(errors),
+    "```",
+    "",
+    "HOW TO MAKE IT CERTAIN TO RUN:",
+    "- Build with motionkit helpers (plane_axes, plot_in, self.trace, live_tangent, secant_line, riemann, area_under, self.derive, vector, self.apply_matrix, axes3d, surface_plot, curve3d) instead of hand-built geometry wherever one fits.",
+    "- Keep the scene's mathematical idea, its equations and its caption; drop decoration that is not essential.",
+    "- Every mobject in its own named variable; one formula per tex(); only names from manim, motionkit, numpy, math or the header.",
+    "- Frame " + f.w + " x " + f.h + "; keep content between y = -2.5 and y = 2.9.",
+  ].join("\n");
+}
+
+export function polishSceneUserPrompt(
+  header: string,
+  sceneCode: string,
+  issues: string,
+  scene: Plan["scenes"][number] | undefined,
+  options: RenderOptions,
+) {
+  const f = FRAMES[options.aspect];
+  return [
+    "SHARED HEADER (context only, do not return it):",
+    "```python",
+    header.trim(),
+    "```",
+    "",
+    "CLASS TO POLISH:",
+    "```python",
+    sceneCode.trim(),
+    "```",
+    "",
+    ...(scene
+      ? ["WHAT THE SCENE SHOULD SHOW:", "- Goal: " + scene.goal, ...(scene.visual ? ["- Visual: " + scene.visual] : []), ""]
+      : []),
+    "FRAME: " + f.w + " x " + f.h + " units; safe area x in [-" + f.safeX + ", " + f.safeX + "], y in [-" + f.safeY + ", " + f.safeY + "].",
+    "",
+    "DEFECTS TO FIX:",
+    issues,
+    "",
+    "Return the polished class only.",
   ].join("\n");
 }

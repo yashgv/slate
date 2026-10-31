@@ -1,0 +1,29 @@
+{
+  "about": "Held-out Trace cases, written after the engine was tuned on trace-cases.json and run once before any change. Labels give the true misconception even where the catalogue has no entry for it (then the honest engine output is misconception: null, which counts as a recall miss, not an error).",
+  "cases": [
+    { "id": "h-exp-6", "problem": "Expand (x+6)^2", "attempt": "x^2 + 36", "status": "error", "firstError": 0, "misconception": "missing-cross-term" },
+    { "id": "h-exp-2x-3-ok", "problem": "Expand (2x-3)^2", "attempt": "4x^2 - 12x + 9", "status": "correct" },
+    { "id": "h-exp-diff-squares", "problem": "Expand (2x-3)^2", "attempt": "4x^2 - 9", "status": "error", "firstError": 0, "misconception": "confused-with-difference-of-squares" },
+    { "id": "h-exp-xy", "problem": "Expand (x+y)^2", "attempt": "x^2 + xy + y^2", "status": "error", "firstError": 0, "misconception": "single-cross-term" },
+    { "id": "h-exp-conj-ok", "problem": "Expand (x-1)(x+1)", "attempt": "x^2 - 1", "status": "correct" },
+    { "id": "h-exp-foil", "problem": "Expand (x+2)(x-3)", "attempt": "x^2 - 6", "status": "error", "firstError": 0, "misconception": "first-and-last-only" },
+    { "id": "h-exp-coef-ok", "problem": "Expand 3(x+2)^2", "attempt": "3x^2 + 12x + 12", "status": "correct" },
+    { "id": "h-fac-ok", "problem": "Factor x^2 - x - 6", "attempt": "(x-3)(x+2)", "status": "correct" },
+    { "id": "h-fac-signs", "problem": "Factor x^2 - x - 6", "attempt": "(x+3)(x-2)", "status": "error", "firstError": 0, "misconception": null },
+    { "id": "h-fac-lead", "problem": "Factor 2x^2 + 7x + 3", "attempt": "(2x+1)(x+3)", "status": "correct" },
+    { "id": "h-sub-neg", "problem": "Evaluate 2x^2 + 3 when x = -1", "attempt": "-2 + 3\n1", "status": "error", "firstError": 0, "misconception": "negative-power-sign" },
+    { "id": "h-sub-cube", "problem": "Evaluate x^3 when x = 2", "attempt": "6", "status": "error", "firstError": 0, "misconception": "power-as-multiplication" },
+    { "id": "h-der-cos-inner", "problem": "Differentiate cos(x^3)", "attempt": "-sin(x^3)", "status": "error", "firstError": 0, "misconception": "forgot-inner-derivative" },
+    { "id": "h-der-cos-ok", "problem": "Differentiate cos(x^3)", "attempt": "-3x^2 sin(x^3)", "status": "correct" },
+    { "id": "h-der-pow-inner", "problem": "Differentiate (x^2+1)^3", "attempt": "3(x^2+1)^2", "status": "error", "firstError": 0, "misconception": "forgot-inner-derivative" },
+    { "id": "h-der-pow-ok", "problem": "Differentiate (x^2+1)^3", "attempt": "6x(x^2+1)^2", "status": "correct" },
+    { "id": "h-der-xcos-prod", "problem": "Differentiate x cos(x)", "attempt": "-sin(x)", "status": "error", "firstError": 0, "misconception": "product-of-derivatives" },
+    { "id": "h-der-xcos-ok", "problem": "Differentiate x cos(x)", "attempt": "cos(x) - x sin(x)", "status": "correct" },
+    { "id": "h-der-exp-ok", "problem": "Differentiate e^(x^2)", "attempt": "2x e^(x^2)", "status": "correct" },
+    { "id": "h-der-coef-power", "problem": "Differentiate 4x^5", "attempt": "20x^5", "status": "error", "firstError": 0, "misconception": "power-not-reduced" },
+    { "id": "h-der-sin2x", "problem": "Differentiate sin(2x)", "attempt": "2cos(x)", "status": "error", "firstError": 0, "misconception": "outer-derivative-at-x" },
+    { "id": "h-sim-cancel-ok", "problem": "Simplify (x^2-1)/(x-1)", "attempt": "x + 1", "status": "correct" },
+    { "id": "h-sim-cancel-bad", "problem": "Simplify (x^2-1)/(x-1)", "attempt": "x - 1", "status": "error", "firstError": 0, "misconception": null },
+    { "id": "h-der-tan-ok", "problem": "Differentiate tan x", "attempt": "sec^2 x", "status": "correct" }
+  ]
+}
