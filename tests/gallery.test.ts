@@ -66,6 +66,14 @@ describe("listing", () => {
     expect((await gallery.listGallery({ q: "photosynthesis chlorophyll" })).length).toBe(0);
   });
 
+  it("files lab lessons under their lab's domain", async () => {
+    const riemann = await lessonFromLab(AUTHOR, labById("riemann")!, options);
+    const link = shares.createShare(AUTHOR, { type: "lesson", id: riemann.id }, { mode: "public" });
+    const card = (await gallery.listGallery()).find((i) => i.token === link.token)!;
+    expect(card.domain).toBe("mathematics");
+    shares.revokeShare(link.id, [AUTHOR]);
+  });
+
   it("filters by domain", async () => {
     const [card] = await gallery.listGallery();
     expect((await gallery.listGallery({ domain: card.domain })).length).toBe(1);
