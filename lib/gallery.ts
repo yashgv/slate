@@ -45,7 +45,8 @@ const CARD_TTL_MS = 60_000;
 
 function cardOf(l: Lesson): Card | null {
   if (!l.plan) return null;
-  const reading = classify([l.plan.title, l.prompt, l.plan.insight].join(" "));
+  // Scenes built from a lab name their experiment (e.g. "riemann"), the surest sign of the topic.
+  const reading = classify([l.plan.title, l.prompt, l.plan.insight, ...l.plan.scenes.map((s) => (s.interactive?.kind ?? "") + " " + (s.visual ?? ""))].join(" "));
   const text = [l.plan.title, l.prompt, l.plan.insight, l.plan.story, reading.concept, ...l.plan.scenes.map((s) => s.title + " " + s.goal)]
     .join(" ")
     .toLowerCase();
