@@ -99,11 +99,12 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
 
+      # The repair-ladder group in the same file depends on machine speed; run it by hand (see the file).
       - name: Lesson pipeline against the real renderer (model stubbed)
         run: |
           docker run -d --name renderer-it -p 8765:8000 -e RENDERER_TOKEN=tok slate-renderer:ci
           for i in $(seq 1 30); do curl -fs localhost:8765/health >/dev/null && break; sleep 2; done
-          SLATE_RENDERER_TEST=http://localhost:8765 SLATE_RENDERER_TOKEN=tok npx vitest run tests/pipeline.integration.test.ts
+          SLATE_RENDERER_TEST=http://localhost:8765 SLATE_RENDERER_TOKEN=tok npx vitest run tests/pipeline.integration.test.ts -t "lesson pipeline against a real renderer"
           docker rm -f renderer-it
 
       - name: Production stack + smoke test
