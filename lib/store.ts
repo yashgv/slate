@@ -211,7 +211,18 @@ export function prune(): Promise<void> {
 async function pruneOnce() {
   try {
     const idx = await loadIndex();
-    const all = [...idx.entries()].sort((a, b) => a[1].summary.updatedAt.localeCompare(b[1].summary.updatedAt));
+    // Lessons with a live share link (the gallery, links people hold) go last, oldest first within each group.
+    let shared = (_id: string) => false;
+    try {
+      const [{ dbOpen }, { hasActiveShare }] = await Promise.all([import("./db"), import("./shares")]);
+      if (dbOpen()) shared = (id) => hasActiveShare({ type: "lesson", id });
+    } catch {
+      /* no database: plain oldest-first */
+    }
+    const isShared = new Map([...idx.keys()].map((id) => [id, shared(id)]));
+    const all = [...idx.entries()].sort(
+      (a, b) => Number(isShared.get(a[0])) - Number(isShared.get(b[0])) || a[1].summary.updatedAt.localeCompare(b[1].summary.updatedAt),
+    );
     const sizes = new Map<string, number>();
     let total = 0;
     for (const [id] of all) {

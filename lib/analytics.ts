@@ -34,6 +34,9 @@ export const EVENTS = {
   lesson_from_trace: ["objective"],
   skill_revisited: ["objective", "status"],
   interpret_requested: ["ok"],
+  gallery_searched: ["results"],
+  gallery_remixed: [],
+  gallery_reused: [],
 } as const;
 
 export type EventName = keyof typeof EVENTS;

@@ -17,6 +17,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
   return [
     { url: base + "/", changeFrequency: "weekly", priority: 1 },
+    { url: base + "/gallery", changeFrequency: "daily", priority: 0.8 },
     { url: base + "/privacy", changeFrequency: "yearly", priority: 0.2 },
     ...shared.map((s) => ({ url: base + "/s/" + s.token, lastModified: s.updatedAt, changeFrequency: "monthly" as const, priority: 0.6 })),
     ...links.map((l) => ({ url: base + (l.resourceType === "collection" ? "/c/" : "/l/") + l.token, lastModified: l.createdAt, changeFrequency: "monthly" as const, priority: 0.5 })),

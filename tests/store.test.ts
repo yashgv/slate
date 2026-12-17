@@ -24,7 +24,10 @@ function lesson(owner: string, prompt: string): Lesson {
 
 describe("store", () => {
   beforeAll(() => fs.mkdirSync(dir, { recursive: true }));
-  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+  afterAll(async () => {
+    (await import("@/lib/db")).resetDb();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
 
   it("creates, reads and lists lessons per owner", async () => {
     const a = await store.create(lesson("owner-a", "derivatives"));
@@ -69,5 +72,20 @@ describe("store", () => {
     const all = fs.readdirSync(path.join(dir, "lessons")).filter((f) => /^[A-Za-z0-9_-]{12}$/.test(f));
     expect(all.length).toBeLessThanOrEqual(3);
     expect(all).toContain(busy.id);
+  });
+
+  it("prunes lessons nobody can open before shared ones (the gallery, links people hold)", async () => {
+    const { getDb } = await import("@/lib/db");
+    const { createShare } = await import("@/lib/shares");
+    getDb();
+    const old = lesson("owner-f", "old but public");
+    old.updatedAt = "2000-01-01T00:00:00.000Z";
+    await store.create(old);
+    createShare("owner-f", { type: "lesson", id: old.id }, { mode: "public" });
+    for (let i = 0; i < 4; i++) await store.create(lesson("owner-g", "newer, private " + i));
+    await store.prune();
+    const all = fs.readdirSync(path.join(dir, "lessons")).filter((f) => /^[A-Za-z0-9_-]{12}$/.test(f));
+    expect(all.length).toBeLessThanOrEqual(3);
+    expect(all).toContain(old.id);
   });
 });

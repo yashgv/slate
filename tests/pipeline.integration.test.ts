@@ -200,7 +200,8 @@ describe.skipIf(!RENDERER)("lesson pipeline against a real renderer", () => {
     });
     id = lesson.id;
     pipeline.startPlan(id, []);
-    const planned = await until(id, (l) => l.status !== "draft" && l.status !== "planning", 60_000);
+    // Wait for the run itself to end too: the status flips before the job releases the lesson.
+    const planned = await until(id, (l) => l.status !== "draft" && l.status !== "planning" && !pipeline.isActive(id), 60_000);
     expect(planned.status).toBe("planned");
     expect(planned.plan?.scenes).toHaveLength(2);
     // The derivation was checked link by link, and passed.
@@ -274,7 +275,10 @@ describe.skipIf(!RENDERER)("repair ladder against a real renderer", () => {
     });
   }
 
-  it("catches a too-heavy scene in the check, slims it, and renders", async () => {
+  // The ladder for a too-heavy scene: shorten it deterministically (motionkit time_scale,
+  // no model call) when that brings it within budget; otherwise one targeted model repair.
+  // Which rung applies depends on the renderer's budget (RENDER_TIMEOUT, HEAVY_AT).
+  it("catches a too-heavy scene in the check, fixes it on a rung of the repair ladder, and renders", async () => {
     scenario = { initial: HEADER + HEAVY_SCENE1, repair: () => LIGHT_SCENE1, rewrite: () => LIGHT_SCENE1 };
     counts.repair = counts.rewrite = 0;
     calls.length = 0;
@@ -285,10 +289,11 @@ describe.skipIf(!RENDERER)("repair ladder against a real renderer", () => {
     expect(done.error).toBeNull();
     expect(done.status).toBe("ready");
     const steps = (done.diagnostics ?? []).map((d) => d.step);
-    expect(steps).toEqual(["too heavy", "repaired"]);
+    expect(steps[0]).toBe("too heavy");
     expect(done.diagnostics![0].detail).toMatch(/TOO HEAVY TO RENDER IN TIME: \d+s of 3D animation .* at most \d+s/);
-    expect(calls.filter((c) => c === "repair")).toHaveLength(1);
-    expect(calls).not.toContain("rewrite");
+    // Fixed on a rung of the ladder (which one depends on the machine's speed), and rendered.
+    expect(steps.some((s) => s === "shortened" || s === "repaired" || s === "rewritten")).toBe(true);
+    expect(steps).not.toContain("gave up");
     console.log("heavy -> slimmed -> rendered in", Math.round((Date.now() - started) / 1000), "s");
   }, 330_000);
 

@@ -131,6 +131,9 @@ export type Lesson = {
   quiz: { questions: QuizQuestion[]; model: string; createdAt: string } | null;
   attempts: QuizAttempt[];
 
+  /** Started as a remix of another lesson, opened through this share link (lib/gallery.ts). */
+  remixOf?: { token: string; title: string } | null;
+
   /** The operation in progress (or last started): lets a restarted server resume it once. */
   run?: { id: string; op: "plan" | "render"; startedAt: string; resumes: number } | null;
   /** What the last few operations cost, stage by stage (lib/metrics.ts). */

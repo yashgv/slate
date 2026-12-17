@@ -151,6 +151,21 @@ export const MIGRATIONS: { id: number; name: string; sql: string }[] = [
       CREATE INDEX audit_time ON audit_log(at);
     `,
   },
+  {
+    id: 2,
+    name: "gallery remixes",
+    sql: `
+      -- A lesson started from someone else's public (or shared) lesson. Counted on gallery cards.
+      CREATE TABLE remixes (
+        lesson_id        TEXT PRIMARY KEY,
+        source_lesson_id TEXT NOT NULL,
+        source_link_id   TEXT REFERENCES share_links(id) ON DELETE SET NULL,
+        owner_id         TEXT NOT NULL,
+        created_at       TEXT NOT NULL
+      );
+      CREATE INDEX remixes_source ON remixes(source_lesson_id);
+    `,
+  },
 ];
 
 let db: Database | null = null;
@@ -170,6 +185,11 @@ function migrate(d: Database) {
       throw e;
     }
   }
+}
+
+/** Whether something has opened the database yet (housekeeping must not open it just to look). */
+export function dbOpen(): boolean {
+  return db !== null;
 }
 
 /** The database, opened and migrated on first use. DB_FILE=":memory:" for tests. */

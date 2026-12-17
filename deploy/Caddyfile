@@ -1,0 +1,42 @@
+# HTTPS in front of Slate. Caddy obtains and renews Let's Encrypt certificates
+# for every hostname in SITE_ADDRESSES on its own (HTTP-01 on port 80), and
+# redirects HTTP to HTTPS. In CI SITE_ADDRESSES is ":80": plain HTTP, no TLS.
+{
+	servers {
+		# Clients connect directly (no CDN in front), so the peer address is the client.
+		# If Cloudflare's proxy is ever enabled, add its ranges here as trusted_proxies.
+		timeouts {
+			read_header 15s
+			idle 2m
+		}
+	}
+}
+
+{$SITE_ADDRESSES} {
+	encode zstd gzip
+
+	# Next.js build assets are content-hashed: cache them for a year.
+	@static path /_next/static/*
+	header @static Cache-Control "public, max-age=31536000, immutable"
+
+	header -Server
+
+	request_body {
+		# Attachments (images, PDFs) are capped by the app; this is a backstop.
+		max_size 25MB
+	}
+
+	reverse_proxy web:3000 {
+		# Long renders stream status by polling, but uploads can be slow on mobile.
+		transport http {
+			read_timeout 5m
+			write_timeout 5m
+		}
+	}
+
+	log {
+		output stdout
+		format console
+		level WARN
+	}
+}

@@ -8,6 +8,7 @@ const LINKS = [
   { href: "/#how", label: "How it works" },
   { href: "/#example", label: "Motion and Lab" },
   { href: "/#trace", label: "Trace" },
+  { href: "/gallery", label: "Gallery" },
   { href: "/#scope", label: "What works today" },
   { href: "/#privacy", label: "Privacy" },
 ];
@@ -43,7 +44,7 @@ export function SiteFooter() {
           <Lockup uid="footer" />
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">{BRAND.tagline}</p>
         </div>
-        <FooterCol title="Product" links={[["/app", "Explore"], ["/app/trace", "Trace"], ["/app/lab", "Lab"], ["/app/studio", "Motion Studio"], ["/app/practice", "Practice"]]} />
+        <FooterCol title="Product" links={[["/app", "Explore"], ["/app/trace", "Trace"], ["/app/lab", "Lab"], ["/app/studio", "Motion Studio"], ["/gallery", "Gallery"], ["/app/practice", "Practice"]]} />
         <FooterCol title="Learn" links={[["/#how", "How it works"], ["/#example", "Motion and Lab"], ["/#scope", "What works today"]]} />
         <FooterCol title="Trust" links={[["/privacy", "Privacy"], ["/privacy#accessibility", "Accessibility"], ["/privacy#contact", "Contact"]]} />
       </div>

@@ -12,3 +12,6 @@ media/
 
 # Lessons, videos and attachments (lib/store.ts)
 .data/
+
+# Scratch prompt document (not part of the app)
+/test
