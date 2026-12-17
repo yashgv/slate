@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { activeProvider, hasGeminiKey, hasOpenRouterKey } from "@/lib/models";
+import { configuredCompatProviders } from "@/lib/openai-compat";
 import { assertRendererCurrent } from "@/lib/renderer";
 
 export const runtime = "nodejs";
@@ -25,6 +26,7 @@ export async function GET(req: Request) {
       provider: activeProvider(),
       openrouter: hasOpenRouterKey(),
       gemini: hasGeminiKey(),
+      extra: configuredCompatProviders(),
     },
     { status: renderer.ok ? 200 : 503 },
   );

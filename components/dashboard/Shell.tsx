@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Clapperboard, Compass, FlaskConical, FolderHeart, Inbox, LineChart, Lock, Menu, PenLine, ScanSearch, Settings, ShieldCheck, Target, UserRound, X } from "lucide-react";
+import { Clapperboard, Compass, FlaskConical, FolderHeart, Inbox, LayoutGrid, LineChart, Lock, Menu, PenLine, ScanSearch, Settings, ShieldCheck, Target, UserRound, X } from "lucide-react";
 import { Lockup } from "@/components/Logo";
 import { useSession } from "@/lib/client";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ const NAV = [
   { href: "/app/trace", label: "Trace", icon: ScanSearch },
   { href: "/app/lab", label: "Lab", icon: FlaskConical },
   { href: "/app/studio", label: "Motion Studio", icon: Clapperboard },
+  { href: "/gallery", label: "Gallery", icon: LayoutGrid },
   { href: "/app/practice", label: "Practice", icon: Target },
   { href: "/app/progress", label: "My Learning", icon: LineChart },
 ];

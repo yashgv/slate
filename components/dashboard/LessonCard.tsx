@@ -57,7 +57,7 @@ const SHAPES: ((x: number) => number)[] = [
 ];
 
 /** A lesson with no key frame yet: a quiet curve in the brand colours, a different one per lesson. */
-function Placeholder({ seed }: { seed: string }) {
+export function Placeholder({ seed }: { seed: string }) {
   const n = [...seed].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) >>> 0;
   const shape = SHAPES[n % SHAPES.length];
   const d = Array.from({ length: 61 }, (_, i) => {

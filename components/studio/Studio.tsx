@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, HelpCircle, Link2, Play, RefreshCw, Share2, Square, Trash2, X } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
+import { RemixButton } from "@/components/gallery/RemixButton";
 import { AddToCollection } from "@/components/library/AddToCollection";
 import { ShareDialog } from "@/components/library/ShareDialog";
 import { StatusPill } from "@/components/StatusPill";
@@ -209,6 +210,7 @@ export function Studio({ id, shareToken = null }: { id: string; shareToken?: str
           <StatusPill status={lesson.status} className="hidden shrink-0 sm:inline-flex" />
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
+          {!owner && shareToken && plan && <RemixButton token={shareToken} label="Remix this lesson" />}
           {owner && lesson.active && (
             <Button size="sm" variant="ghost" onClick={() => void cancel()} disabled={acting === "cancel"}>
               <Square className="h-3 w-3 fill-current" /> <span className="hidden sm:inline">Cancel</span>
@@ -249,6 +251,15 @@ export function Studio({ id, shareToken = null }: { id: string; shareToken?: str
         <section className={cn("min-w-0 scroll-thin lg:overflow-y-auto", !plan && "lg:col-span-3")}>
           <div className={cn("mx-auto space-y-4 p-4 sm:p-6", plan ? "max-w-4xl" : "max-w-2xl pt-12")}>
             {actionError && <Notice tone="error" onDismiss={() => setActionError(null)}>{actionError}</Notice>}
+            {lesson.remixOf && (
+              <p className="text-xs text-muted-foreground">
+                Remixed from{" "}
+                <Link href={"/l/" + lesson.remixOf.token} className="text-foreground/80 underline-offset-2 hover:underline">
+                  {lesson.remixOf.title}
+                </Link>
+                {owner && " \u00b7 edit the storyboard, then re-render: unchanged scenes are reused."}
+              </p>
+            )}
             {lesson.error && !working && dismissed !== lesson.error && (
               <Notice tone={/cancelled/i.test(lesson.error) ? "info" : "error"} onDismiss={() => setDismissed(lesson.error)}>
                 {lesson.error}

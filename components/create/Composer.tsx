@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, ChevronDown, FileText, ImageIcon, Loader2, Paperclip, X } from "lucide-react";
 import { Reading } from "@/components/create/Reading";
+import { AlreadyExplained } from "@/components/gallery/AlreadyExplained";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
@@ -201,6 +202,7 @@ export function Composer({ initialPrompt = "", heading = true }: { initialPrompt
       </div>
 
       <Reading text={prompt} />
+      <AlreadyExplained prompt={prompt} />
 
       {error && (
         <p role="alert" className="mt-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">

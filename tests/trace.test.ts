@@ -265,6 +265,8 @@ describe("the API, through its real handlers", () => {
   const params = (id: string) => ({ params: Promise.resolve({ id }) });
 
   it("diagnoses and stores in one request, fast", async () => {
+    // Load the route first: the clock measures the request, not the test runner's cold module import.
+    await import("@/app/api/traces/route");
     const t0 = Date.now();
     const res = await create({ problem: "Differentiate sin(x^2)", attempt: "cos(x^2)" });
     expect(res.status).toBe(201);

@@ -1,4 +1,5 @@
 /** Creating a lesson: shared by the lessons API and by "turn this trace into a lesson". */
+import fs from "node:fs/promises";
 import type { Lab } from "./labs";
 import { log } from "./log";
 import type { Lesson } from "./lesson";
@@ -100,6 +101,53 @@ export async function lessonFromLab(owner: string, lab: Lab, options: RenderOpti
   await store.create(lesson);
   log.info("lesson.from_lab", { lesson: lesson.id, lab: lab.id });
   return lesson;
+}
+
+/**
+ * A remix: someone else's lesson, copied into a new lesson the caller owns,
+ * opened through a live share link. The storyboard and its Math Checks come
+ * across; the code does not (non-owners never see it). The video and key
+ * frames are copied too, so an unchanged remix plays at once; editing the
+ * storyboard marks it stale and a render redraws only what changed, mostly
+ * from trusted templates and the code cache, often with no model call.
+ */
+export async function remixLesson(owner: string, source: Lesson, link: { token: string }): Promise<Lesson> {
+  if (!source.plan) throw new Error("This lesson has no storyboard to remix yet.");
+  const plan = Plan.parse(structuredClone(source.plan));
+  const lesson = blank(owner, source.prompt, source.options, []);
+  const checked = checkPlan(plan);
+  lesson.plan = checked.plan;
+  lesson.checks = checked.checks;
+  lesson.planModel = "remix (no model)";
+  lesson.brief = source.brief;
+  lesson.status = "planned";
+  lesson.stage = "Storyboard ready";
+  lesson.remixOf = { token: link.token, title: source.plan.title };
+  lesson.log.push({ at: lesson.createdAt, stage: "Remixed from \u201c" + source.plan.title + "\u201d" });
+  await store.create(lesson);
+
+  const files = [source.video?.file, ...source.frames.map((f) => f.file)].filter((f): f is string => Boolean(f));
+  try {
+    for (const f of files) await fs.copyFile(store.filePath(source.id, f), store.filePath(lesson.id, f));
+    if (source.video) {
+      await store.update(lesson.id, (l) => ({
+        ...l,
+        status: "ready",
+        stage: "Ready",
+        video: source.video,
+        segments: source.segments,
+        frames: source.frames,
+        skipped: source.skipped,
+        review: source.review,
+        stale: false,
+      }));
+    }
+  } catch (e: any) {
+    // The storyboard alone is still a useful remix; the video can be rendered.
+    log.warn("lesson.remix_copy_failed", { lesson: lesson.id, error: e?.message });
+  }
+  log.info("lesson.remixed", { lesson: lesson.id, from: source.id });
+  return store.read(lesson.id);
 }
 
 export { Busy };

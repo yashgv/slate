@@ -1,0 +1,120 @@
+# Production stack on the EC2 instance (also run in CI against freshly built images).
+#
+#   caddy     HTTPS (Let's Encrypt) for SITE_ADDRESSES, reverse proxy to web
+#   web       Next.js app, lesson pipeline, SQLite + files in the `lessons` volume
+#   renderer  Manim sandbox on an internal network with no route to the internet
+#
+# remote-deploy.sh writes .env (secrets from SSM Parameter Store, image tags) and
+# runs `docker compose -p slate -f docker-compose.prod.yml up -d`.
+name: slate
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      # Comma-separated site addresses, e.g. "slate.eivora.app, 1-2-3-4.sslip.io" (or ":80" in CI).
+      SITE_ADDRESSES: ${SITE_ADDRESSES:?set SITE_ADDRESSES}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+    networks: [public]
+    mem_limit: 96m
+    security_opt: ["no-new-privileges:true"]
+
+  web:
+    image: ${WEB_IMAGE:?set WEB_IMAGE}
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      RENDERER_URL: http://renderer:8000
+      RENDERER_TOKEN: ${RENDERER_TOKEN:?set RENDERER_TOKEN}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY}
+      OPENROUTER_SITE_URL: ${SITE_URL:-}
+      OPENROUTER_SITE_NAME: Slate
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      CEREBRAS_API_KEY: ${CEREBRAS_API_KEY:-}
+      GITHUB_MODELS_TOKEN: ${GITHUB_MODELS_TOKEN:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      SLATE_PASSWORD: ${SLATE_PASSWORD:-}
+      SITE_URL: ${SITE_URL:-}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      ANALYTICS: ${ANALYTICS:-on}
+      ANALYTICS_SALT: ${ANALYTICS_SALT:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      HSTS: ${HSTS:-on}
+      DATA_DIR: /data
+      MAX_LESSONS: ${MAX_LESSONS:-300}
+      MAX_STORAGE_MB: ${MAX_STORAGE_MB:-6000}
+      PIPELINE_CONCURRENCY: 1
+      PIPELINE_QUEUE: ${PIPELINE_QUEUE:-6}
+      POLISH_ROUNDS: ${POLISH_ROUNDS:-1}
+      REPAIR_ATTEMPTS: ${REPAIR_ATTEMPTS:-1}
+      REWRITE_ATTEMPTS: ${REWRITE_ATTEMPTS:-1}
+      TEMPLATES: ${TEMPLATES:-on}
+      PLAN_MODE: ${PLAN_MODE:-direct}
+      DRAFT_FIRST: ${DRAFT_FIRST:-0}
+    volumes:
+      - lessons:/data
+    depends_on:
+      renderer:
+        condition: service_healthy
+    networks: [public, render]
+    mem_limit: ${WEB_MEM_LIMIT:-512m}
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+
+  renderer:
+    image: ${RENDERER_IMAGE:?set RENDERER_IMAGE}
+    restart: unless-stopped
+    expose:
+      - "8000"
+    environment:
+      RENDERER_TOKEN: ${RENDERER_TOKEN}
+      RENDER_CONCURRENCY: 1
+      RENDER_TIMEOUT: ${RENDER_TIMEOUT:-600}
+      JOB_TIMEOUT: ${JOB_TIMEOUT:-1620}
+      MAX_SCENES: ${MAX_SCENES:-8}
+      MAX_QUEUED_JOBS: ${MAX_QUEUED_JOBS:-4}
+      SCENE_MEMORY_MB: ${SCENE_MEMORY_MB:-3072}
+      SCENE_CACHE_MAX_MB: ${SCENE_CACHE_MAX_MB:-1024}
+    volumes:
+      - scene-cache:/tmp/slate-scene-cache
+    networks: [render]
+    mem_limit: ${RENDERER_MEM_LIMIT:-1200m}
+    pids_limit: 256
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+
+networks:
+  public: {}
+  render:
+    internal: true
+
+volumes:
+  lessons:
+  scene-cache:
+  caddy-data:
+  caddy-config:

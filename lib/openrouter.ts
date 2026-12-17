@@ -9,6 +9,7 @@ import {
   type ModelSpec,
 } from "./models";
 import { chatGemini } from "./gemini";
+import { chatCompat, hasCompatProviders } from "./openai-compat";
 import { log } from "./log";
 import { recordModelCall } from "./metrics";
 import { chatOllama } from "./ollama";
@@ -250,27 +251,40 @@ async function chatAny(input: ChatArgs): Promise<ChatResult> {
     }
   }
 
-  // Hold back part of the budget for the Gemini fallback. Without this, a few
-  // slow free models timing out one after another use the whole budget, and
-  // the fallback that would have answered never gets called.
+  // Hold back part of the budget for the fallbacks (Gemini, then the extra
+  // free providers). Without this, a few slow free models timing out one after
+  // another use the whole budget, and the fallback that would have answered
+  // never gets called.
   const geminiNext = !input.skipGemini && provider !== "gemini" && hasGeminiKey();
-  const reserve = geminiNext && input.budgetMs ? Math.min(75_000, Math.round(input.budgetMs * 0.35)) : 0;
+  const compatNext = hasCompatProviders() && !needsVisionFor(input.messages);
+  const reserve = (geminiNext || compatNext) && input.budgetMs ? Math.min(75_000, Math.round(input.budgetMs * 0.35)) : 0;
 
   try {
     return await chatOpenRouter({ ...input, budgetMs: input.budgetMs ? input.budgetMs - reserve : undefined });
   } catch (openRouterError: any) {
-    const left = remainingBudget(input, started);
-    if (input.signal?.aborted || !geminiNext || (left !== undefined && left < 15_000)) {
-      throw openRouterError;
+    const enough = () => {
+      const left = remainingBudget(input, started);
+      return !input.signal?.aborted && (left === undefined || left >= 15_000);
+    };
+    if (geminiNext && enough()) {
+      console.warn("All OpenRouter models failed, falling back to Gemini:", openRouterError.message);
+      const models = input.jsonSchema || needsVisionFor(input.messages) ? geminiPlanChain() : geminiCodeChain();
+      try {
+        return await chatGemini({ ...input, models, budgetMs: remainingBudget(input, started) });
+      } catch {
+        /* next fallback */
+      }
     }
-    console.warn("All OpenRouter models failed, falling back to Gemini:", openRouterError.message);
-    const models = input.jsonSchema || needsVisionFor(input.messages) ? geminiPlanChain() : geminiCodeChain();
-    try {
-      return await chatGemini({ ...input, models, budgetMs: left });
-    } catch {
-      // The OpenRouter error is the one worth showing (it names the daily cap etc.).
-      throw openRouterError;
+    if (compatNext && enough()) {
+      console.warn("Falling back to the extra free providers:", openRouterError.message);
+      try {
+        return await chatCompat({ ...input, budgetMs: remainingBudget(input, started) });
+      } catch (e: any) {
+        if (input.signal?.aborted) throw e;
+      }
     }
+    // The OpenRouter error is the one worth showing (it names the daily cap etc.).
+    throw openRouterError;
   }
 }
 
