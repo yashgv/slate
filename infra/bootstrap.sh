@@ -37,13 +37,17 @@ if [ -z "$OIDC" ] || [ "$OIDC" = None ]; then
 fi
 echo "$OIDC"
 
+# Repositories with immutable OIDC subjects sign tokens as repo:owner@id/name@id:... instead of repo:owner/name:...
+IMMUTABLE=$(gh api "repos/$REPO/actions/oidc/customization/sub" --jq 'select(.use_immutable_subject) | .sub_claim_prefix | sub("^repo:"; "")' 2>/dev/null || true)
+[ -n "$IMMUTABLE" ] && echo "immutable OIDC subject: repo:$IMMUTABLE"
+
 say "stack $STACK in $REGION (first run: about 3 minutes)"
 aws cloudformation deploy \
   --stack-name "$STACK" \
   --template-file infra/slate.yml \
   --capabilities CAPABILITY_NAMED_IAM \
   --no-fail-on-empty-changeset \
-  --parameter-overrides "GitHubOidcProviderArn=$OIDC" "GitHubRepo=$REPO" \
+  --parameter-overrides "GitHubOidcProviderArn=$OIDC" "GitHubRepo=$REPO" "GitHubRepoImmutable=$IMMUTABLE" \
   --tags app=slate
 out() { aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
 INSTANCE=$(out InstanceId); IP=$(out PublicIp); SSLIP=$(out SslipHost); BUCKET=$(out Bucket); REGISTRY=$(out EcrRegistry); ROLE=$(out DeployRoleArn)

@@ -19,12 +19,21 @@ Parameters:
     Type: String
     Default: yashgv/slate
     Description: owner/name of the repository allowed to deploy.
+  GitHubRepoImmutable:
+    Type: String
+    Default: ""
+    Description: >
+      The repository's immutable OIDC subject prefix without "repo:" (e.g. owner@123/name@456), used when the
+      repository has use_immutable_subject on (gh api repos/OWNER/NAME/actions/oidc/customization/sub).
   GitHubOidcProviderArn:
     Type: String
     Description: ARN of the existing token.actions.githubusercontent.com OIDC provider in this account.
   AmiId:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Conditions:
+  HasImmutableSubject: !Not [!Equals [!Ref GitHubRepoImmutable, ""]]
 
 Resources:
   # ---------------------------------------------------------------- storage
@@ -228,7 +237,10 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:ref:refs/heads/main
+                token.actions.githubusercontent.com:sub: !If
+                  - HasImmutableSubject
+                  - [!Sub "repo:${GitHubRepo}:ref:refs/heads/main", !Sub "repo:${GitHubRepoImmutable}:ref:refs/heads/main"]
+                  - [!Sub "repo:${GitHubRepo}:ref:refs/heads/main"]
       Policies:
         - PolicyName: slate-deploy
           PolicyDocument:
