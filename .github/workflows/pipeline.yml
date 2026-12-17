@@ -46,6 +46,11 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      # tests/templates.test.ts runs the emitted Python against lib/math (numpy) and the renderer's sandbox.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet numpy
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test

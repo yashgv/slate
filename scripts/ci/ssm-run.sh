@@ -8,7 +8,11 @@ INSTANCE=${1:?instance id}
 COMMAND=${2:?command}
 TIMEOUT=${3:-1200}
 
-params=$(python3 -c 'import json,sys; print(json.dumps({"commands": [sys.argv[1]], "executionTimeout": [sys.argv[2]]}))' "$COMMAND" "$TIMEOUT")
+# Whichever Python really runs (on Windows "python3" can be a Store stub).
+PY=""
+for p in python3 python; do "$p" -c "" 2>/dev/null && PY=$p && break; done
+[ -n "$PY" ] || { echo "python is required" >&2; exit 1; }
+params=$("$PY" -c 'import json,sys; print(json.dumps({"commands": [sys.argv[1]], "executionTimeout": [sys.argv[2]]}))' "$COMMAND" "$TIMEOUT")
 id=$(aws ssm send-command \
   --instance-ids "$INSTANCE" \
   --document-name AWS-RunShellScript \
