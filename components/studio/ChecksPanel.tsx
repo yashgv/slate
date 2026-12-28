@@ -14,6 +14,7 @@ const KIND_LABEL: Record<MathCheck["kind"], string> = {
   derivation: "Derivation",
   domain: "Domain",
   interactive: "Interactive",
+  picture: "Picture",
   correspondence: "Video matches lesson",
   render: "Render",
   structure: "Structure",
@@ -95,7 +96,7 @@ export function ChecksPanel({
         <section key={String(g.id)} aria-label={g.title}>
           <h3
             className={cn(
-              "sticky top-0 z-10 -mx-1 bg-card/95 px-1 py-1 text-[11px] font-medium uppercase tracking-[0.06em] backdrop-blur",
+              "sticky top-0 z-10 -mx-1 bg-card/95 px-1 py-1 text-[11px] font-medium",
               g.id === focusScene ? "text-primary" : "text-muted-foreground",
             )}
           >

@@ -103,7 +103,7 @@ export const Player = React.forwardRef<
   return (
     <div className="space-y-2" onKeyDown={onKey}>
       <div
-        className={cn("relative mx-auto overflow-hidden rounded-xl border shadow-[0_30px_80px_-40px_rgba(0,0,0,0.9)]", aspect === "9:16" ? "max-w-[22rem]" : aspect === "1:1" ? "max-w-[34rem]" : "")}
+        className={cn("relative mx-auto overflow-hidden rounded-xl border", aspect === "9:16" ? "max-w-[22rem]" : aspect === "1:1" ? "max-w-[34rem]" : "")}
         style={{ background, aspectRatio: ratio }}
       >
         {/* eslint-disable-next-line jsx-a11y/media-has-caption -- the video has no narration track yet; captions are burned in */}
@@ -136,7 +136,7 @@ export const Player = React.forwardRef<
             aria-label="Play"
             className="absolute inset-0 grid place-items-center bg-black/10 transition-colors hover:bg-black/20 focus-visible:outline-none"
           >
-            <span className="grid h-14 w-14 place-items-center rounded-full bg-background/80 shadow-lg ring-1 ring-foreground/10 backdrop-blur">
+            <span className="grid h-14 w-14 place-items-center rounded-full bg-background/80 shadow-lg ring-1 ring-foreground/10">
               <Play className="ml-0.5 h-6 w-6 fill-current" />
             </span>
           </button>

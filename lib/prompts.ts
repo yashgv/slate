@@ -1,6 +1,53 @@
 import { classify, plannerContext } from "./domains";
+import { strays, wantedKinds } from "./pictures";
 import { APPROACH_BRIEF, LEVEL_BRIEF, presetFor } from "./presets";
-import type { Plan, RenderOptions } from "./schema";
+import { coercePicture, DIAGRAM_NAMES, PICTURE_KINDS, PROP_NAMES, type Plan, type RenderOptions } from "./schema";
+
+/**
+ * The first choice for a scene: real things, drawn by the renderer from numbers
+ * (lib/pictures.ts, renderer/picturekit.py). No code is written for them, so
+ * they render first time, in seconds, and cannot be wrong about their numbers.
+ */
+const PICTURES = [
+  "PICTURES FIRST (`picture`, per scene; null when none fits)",
+  "Whenever a scene can be about real things, fill `picture`: Slate draws it with its own artwork and works out every number. A picture scene needs only id, title, goal, narration and picture; leave visual '', and equations, objects, frames, derivation as [] and interactive null. Unused picture fields are '' or [].",
+  "",
+  "CHOOSE BY WHAT THE LEARNER HAS TO SEE",
+  "- WHEN things happened, in what order -> timeline. items 5 to 7, spread from the first to the last: {label, value: the year as a number (BC is negative), text2: the date as written 'June 1944', text: one sentence}. Everything in an item's text happened on that item's date: something from another day is its own item, or left out.",
+  "- HOW MUCH, how it changed over the years -> chart. items: {label, value}. When the labels are years ('1800', '1900', …) it is drawn as a line through time. unit 'billion people'.",
+  "- WHAT IS IT MADE OF, layers, levels of depth -> layers. items from the outside in (layout 'ring') or from the top down (layout 'stack'): {label, value: thickness, text}. unit 'km'. Leave every value null if the layers have no thickness.",
+  "- HOW DO TWO THINGS DIFFER, before and after, for and against -> compare. nodes: exactly 2 [{id, label, prop}]; items 3 to 5 rows: {label: what is compared ('Rain a year'), text: the first one's words, text2: the second one's words, value and value2: both numbers if it is an amount}.",
+  "- WHERE does each thing sit on a SCALE (pH, temperature, hardness, loudness) -> spectrum. numbers [lowest, highest] ([0, 14] for pH), items 4 to 7: {label, value, prop}.",
+  "- WHO IS ON TOP, few above many: society, power, food pyramids -> pyramid. items 3 to 6 from the top down: {label, text}.",
+  "- WHY DID IT HAPPEN, a past event with long-term causes and a trigger -> causes. Never for a natural or everyday process: it ends in an explosion. items in this order: 2 to 5 long-term causes, then the ONE event that triggered it, then the result. Each {label: at most 3 words, text}.",
+  "- WHAT PUSHES OR PULLS on something -> forces. item: the object; items: {label, value: newtons, text2: 'up' | 'down' | 'left' | 'right', text: one sentence}.",
+  "- WAVES, sound, light: height and frequency -> wave. numbers [amplitude, frequency, new amplitude, new frequency].",
+  "- ELECTRIC CIRCUITS -> circuit. layout 'series', 'parallel' or 'both', numbers [bulbs, 2 or 3].",
+  "- DAY AND NIGHT -> daynight. SOLIDS, LIQUIDS AND GASES -> particles. Nothing else to fill in.",
+  "- A drawing Slate already has -> diagram. subject: plantcell, volcano, river (source to mouth), circulation (heart and blood), leaf (photosynthesis), earth (its layers), atom, moon (its phases), atmosphere (its layers), pond (a food chain), computer (what is inside), market (supply and demand set a price), story (rising action, climax).",
+  "- AVERAGES -> mean. numbers: 3 to 6 whole amounts whose mean is a whole number.",
+  "- PERCENT OF AN AMOUNT -> percent. numbers [the amount, the percent]. PLACE VALUE -> place. numbers [347], up to 999.",
+  "- NEGATIVE NUMBERS, adding and taking away on a line -> numberline. equation '3 - 7'.",
+  "- ANGLES IN A TRIANGLE -> triangle. numbers: two angles.",
+  "- BINARY -> bits. numbers [13]. SEARCHING a list -> search. LOOPS in a program -> loop, numbers [times], item what it draws. SECRET CODES -> cipher, equation 'HELLO', numbers [shift].",
+  "- A LINEAR EQUATION -> balance: bags on a scale. equation '3x + 4 = x + 10'. Whole positive numbers, at most 6 of the letter and 20 ones a side, whole-number answer.",
+  "- MULTIPLYING BRACKETS -> tiles. equation '(x + 2)(x + 3)' or '(x + 3)^2', numbers 1 to 6.",
+  "- FRACTIONS added or taken away -> fraction. equation '1/2 + 2/5', denominators up to 12.",
+  "- SPEED, DISTANCE, TIME, when two things meet -> journey. movers [{name, prop, start, speed, delay}] (1 or 2; a negative speed travels back), numbers [duration], unit 'km', timeUnit 'h'.",
+  "- THROWN UP OR DROPPED -> throw. numbers [height, upward speed, gravity 10], item 'ball', unit 'm'.",
+  "- A STEADY RATE, filling or emptying -> fill. numbers [capacity, start, rate in, rate out], unit 'litres', timeUnit 'min'.",
+  "- VOLUME -> blocks. numbers [length, width, height], each 1 to 6, unit 'cm'.",
+  "- ONLY IF NOTHING ABOVE FITS: something passes from one place to the next (a message, energy, money, goods) -> flow. nodes 3 to 6 [{id, label, prop}] (label at most 3 words); links in the order they happen [{from, to, label, carry}], label under 12 words. layout 'cycle' if it comes back to the start.",
+  "",
+  "RULES FOR PICTURES",
+  "- At most ONE flow in a lesson. If you are about to write a second flow, a flow whose nodes are ideas rather than things, or token on most nodes, choose again from the list.",
+  "- Every scene shows a different picture. One strong picture beats four weak ones: 1 to 3 scenes is right.",
+  "- Every prop, item and carry is one of: " + PROP_NAMES.join(", ") + ".",
+  "- A person or a named character is always person (robot, cat or dog when that is what they are). box is only a real parcel. When nothing listed fits, leave an item's prop '' and use token for a node.",
+  "- Say only what is true, and only dates and amounts you are sure of. If unsure of a number, leave it out or choose a row you are sure of. Every item needs its text: that is what the viewer reads.",
+  "- Text is read by a school class: one plain sentence, under 14 words, no jargon that has not been explained.",
+  "Example, 'causes of the french revolution' style briefs: one causes picture, then one timeline. 'compare X and Y': one compare picture, then a chart if there is an amount worth seeing.",
+];
 
 /** Frame size per aspect: the renderer writes these into manim.cfg. */
 const FRAMES: Record<RenderOptions["aspect"], { w: string; h: string; safeX: string; safeY: string; note: string }> = {
@@ -86,6 +133,9 @@ export function planSystemPrompt() {
     "You are the director of a visual-explanation studio in the tradition of 3Blue1Brown. You storyboard explainer videos (mathematics, computer science, AI, physics and other technical ideas) that are rendered with Manim. You direct continuous motion that carries meaning, never a slideshow.",
     "",
     "Output ONLY one JSON object matching the schema. No prose, no markdown fences.",
+    "The video is about the BRIEF and nothing else. The examples in these instructions show form, not subject: never storyboard them unless the brief asks for them.",
+    "",
+    ...PICTURES,
     "",
     "BEFORE YOU STORYBOARD, decide (when the brief is short or vague, this is your job):",
     "- THE QUESTION that makes the topic interesting (a puzzle, a surprise, a 'why is that true?').",
@@ -122,8 +172,9 @@ export function planSystemPrompt() {
     "- Reveal / PopIn / Create / Write / FadeIn / FadeOut / Transform / Indicate for everything else. Outro: final takeaway card (last scene only).",
     "",
     "FIELD RULES",
-    "- `insight`: the takeaway in one sentence. `story`: 2-3 sentences (question, key move, payoff).",
+    "- `insight`: the takeaway in one sentence of at most 16 plain words, as you would say it to a 12-year-old. It is the last thing on screen, so it must be true as it stands: no 'entirely', 'always' or 'every' unless that is so. `story`: 2-3 sentences (question, key move, payoff).",
     "- Object ids are python identifiers (axes, f_graph, tangent, eq1, plane, v, surf).",
+    "- The rules for objects, frames and equations are for scenes WITHOUT a picture.",
     "- `frames`: `t` = start second, `duration` = seconds, ordered by t. `detail` is REQUIRED and specific: what moves, from where to where, and what it shows mathematically.",
     "- `narration`: ONE line under 14 words, shown as a subtitle.",
     "- Scene lengths should add up to roughly the requested duration.",
@@ -148,6 +199,84 @@ export function planSystemPrompt() {
   ].join("\n");
 }
 
+/** One finished picture of each kind a request can call for: a small model copies a shape far better than it follows a description. */
+const EXAMPLES: Partial<Record<string, object>> = {
+  timeline: { title: "How people learned to fly", picture: { kind: "timeline", items: [
+    { label: "First balloon flight", value: 1783, text2: "Nov 1783", text: "Two men float over Paris in a hot-air balloon." },
+    { label: "First aeroplane", value: 1903, text2: "Dec 1903", text: "The Wright brothers fly for twelve seconds." },
+    { label: "Across the Channel", value: 1909, text2: "July 1909", text: "Louis Bleriot flies from France to England." },
+    { label: "Alone over the Atlantic", value: 1927, text2: "May 1927", text: "Charles Lindbergh flies from New York to Paris." },
+    { label: "First jet airliner", value: 1952, text2: "May 1952", text: "The Comet starts carrying passengers." }] } },
+  causes: { title: "Why the Titanic was lost", picture: { kind: "causes", items: [
+    { label: "High speed", text: "The ship was going fast through icy water." }, { label: "Warnings missed", text: "Not every ice warning reached the bridge." },
+    { label: "Too few lifeboats", text: "There were boats for about half the people." }, { label: "Hits an iceberg", text: "Late on 14 April 1912, ice opens the hull." },
+    { label: "The ship sinks", text: "About 1,500 people died." }] } },
+  compare: { title: "Earth and the Moon", picture: { kind: "compare", nodes: [{ id: "earth", label: "Earth", prop: "earth" }, { id: "moon", label: "Moon", prop: "moon" }], unit: "", items: [
+    { label: "Gravity", text: "9.8 N/kg", text2: "1.6 N/kg", value: 9.8, value2: 1.6 }, { label: "Air", text: "Thick enough to breathe", text2: "Almost none" }, { label: "Water", text: "Oceans", text2: "Only ice" }] } },
+  chart: { title: "How high the mountains are", picture: { kind: "chart", unit: "m", items: [{ label: "Everest", value: 8849 }, { label: "Mont Blanc", value: 4806 }, { label: "Ben Nevis", value: 1345 }] } },
+  pyramid: { title: "Who eats whom", picture: { kind: "pyramid", items: [{ label: "Hawk", text: "One hawk needs many snakes to live on." }, { label: "Snakes", text: "Each snake eats many mice." }, { label: "Mice", text: "They feed on the plants." }, { label: "Grass", text: "It makes its own food from sunlight." }] } },
+  layers: { title: "Layers of a rainforest", picture: { kind: "layers", layout: "stack", items: [{ label: "Emergent layer", value: null, text: "The tallest trees stand above the rest." }, { label: "Canopy", value: null, text: "A roof of leaves catches most of the light." }, { label: "Understorey", value: null, text: "Young trees wait in the shade." }, { label: "Forest floor", value: null, text: "Dark and damp: dead leaves rot quickly." }] } },
+  spectrum: { title: "How loud is it?", picture: { kind: "spectrum", numbers: [0, 120], unit: "Loudness in decibels", items: [{ label: "Whisper", value: 30 }, { label: "Talking", value: 60 }, { label: "Vacuum cleaner", value: 75 }, { label: "Rock concert", value: 110 }] } },
+  forces: { title: "Falling at a steady speed", picture: { kind: "forces", item: "person", unit: "N", items: [{ label: "Weight", value: 800, text2: "down", text: "Gravity pulls the skydiver down." }, { label: "Air resistance", value: 800, text2: "up", text: "The air pushes back just as hard." }] } },
+  throw: { title: "A ball thrown straight up", picture: { kind: "throw", numbers: [2, 12, 10], item: "ball", unit: "m" } },
+};
+
+/** Ask for one picture and nothing else, when a storyboard came back without the one the request calls for. */
+export function picturePrompt(kind: string, request: string, options: RenderOptions): { system: string; user: string } | null {
+  if (!EXAMPLES[kind]) return null;
+  return {
+    system: [
+      "You fill in ONE picture for a school video. A program draws it; you supply the facts.",
+      "THE PICTURE: " + guideTo(kind),
+      "FACTS: write only what a school textbook says. Use only dates and amounts you are certain of, and leave out an item you are unsure of. Every sentence is plain, complete and under 14 words.",
+      "`prop` is '' or one of: " + PROP_NAMES.join(", ") + ".",
+      "Answer with JSON only, in exactly this shape. The example is about something else; do not reuse its content:",
+      JSON.stringify(EXAMPLES[kind]),
+    ].join("\n"),
+    user: "THE REQUEST: " + request.trim() + "\nAudience: " + LEVEL_BRIEF[options.level] + "\nReturn {title, picture} now.",
+  };
+}
+
+/**
+ * Asked when a storyboard came back with nothing in it that can be drawn. Only
+ * the pictures are asked for, so a small model cannot lose them among the rest.
+ */
+export function anyPicturePrompt(request: string, options: RenderOptions): { system: string; user: string } {
+  return {
+    system: [
+      "You choose the pictures for a short school video and fill them in. A program draws them; you supply the facts.",
+      "Ask yourself what the learner has to SEE to understand this. Then choose ONE picture, or two different ones, from this list:",
+      ...PICTURES.filter((l) => l.startsWith("- ") && l.includes("-> ") && fits(request, l)),
+      "",
+      "HOW TO CHOOSE: " + (fits(request, "-> causes") ? "why a past event happened -> causes. " : "") + "How something works, step by step -> flow, with real things as nodes and a full sentence on every link. Two things, or before and after -> compare. What it is made of -> layers. Amounts -> chart. Do not bend a topic into a picture that says something untrue.",
+      "FACTS: write only what a school textbook says. Use only dates and amounts you are certain of. Every sentence is plain, complete and under 14 words.",
+      "Every prop and carry is one of: " + PROP_NAMES.join(", ") + ". Use '' for an item and token for a node when none of them is the thing itself. Most nodes of a flow must be things on that list.",
+      "Answer with JSON only: {\"insight\": the takeaway in at most 16 plain words, \"scenes\": [{\"title\", \"narration\": one opening sentence, \"picture\"}]}. Two examples of a scene, about other topics; do not reuse their content:",
+      JSON.stringify(EXAMPLES[fits(request, "-> causes") ? "causes" : "compare"]),
+      JSON.stringify(FLOW_EXAMPLE),
+    ].join("\n"),
+    user: "THE REQUEST: " + request.trim() + "\nAudience: " + LEVEL_BRIEF[options.level] + "\nReturn {insight, scenes} now.",
+  };
+}
+const FLOW_EXAMPLE = { title: "How a letter gets to you", narration: "A letter changes hands four times.", picture: { kind: "flow", layout: "line",
+  nodes: [{ id: "a", label: "Your friend", prop: "person" }, { id: "b", label: "Sorting office", prop: "factory" }, { id: "c", label: "Van", prop: "car" }, { id: "d", label: "Your house", prop: "house" }],
+  links: [{ from: "a", to: "b", label: "It is posted and taken to be sorted.", carry: "letter" }, { from: "b", to: "c", label: "Letters for your town go in one van.", carry: "letter" }, { from: "c", to: "d", label: "The driver brings it to your door.", carry: "letter" }] } };
+
+/** A line of the guide worth offering for this request: a small model takes whatever it is offered. */
+function fits(request: string, line: string): boolean {
+  const named = PICTURE_KINDS.filter((k) => new RegExp("-> " + k + "\\b").test(line));
+  return named.some((kind) => (kind === "diagram" ? DIAGRAM_NAMES : [""]).some((subject) => {
+    const p = coercePicture({ kind, subject });
+    return !p || !strays(request, p);
+  }));
+}
+
+/** The labels of the example, to notice a reply that only copies it. */
+export const exampleLabels = (kind: string): string[] => ((EXAMPLES[kind] as any)?.picture.items ?? []).map((x: any) => x.label);
+
+/** The guide's own line for a kind of picture, repeated next to a request that calls for it. */
+const guideTo = (kind: string) => PICTURES.find((l) => l.startsWith("- ") && l.includes("-> " + kind + "."))?.slice(2);
+
 export function planUserPrompt(opts: { prompt: string; options: RenderOptions; attachmentNote?: string; reference?: string }) {
   const { prompt, options } = opts;
   const sceneBudget = Math.max(2, Math.min(8, Math.round(options.seconds / 12)));
@@ -164,6 +293,7 @@ export function planUserPrompt(opts: { prompt: string; options: RenderOptions; a
     // The deterministic reading of the request (lib/domains.ts): domain, concept and the approach to lead with.
     "DOMAIN: " + plannerContext(classify(prompt + " " + (opts.attachmentNote ?? ""))),
     "",
+    ...wantedKinds(prompt).flatMap((kind, i) => [(i ? "ALSO FITS: " : "THIS BRIEF CALLS FOR THIS PICTURE (use it in scene 1, every item filled in): ") + guideTo(kind)]),
     "CONSTRAINTS:",
     "- Audience: " + LEVEL_BRIEF[options.level],
     "- Approach: " + APPROACH_BRIEF[options.approach].brief,
@@ -191,6 +321,7 @@ const MOTIONKIT_API = [
   "  accent(i) -> colour                 palette colour i (cycles)",
   "  tex(latex, {\"x\": accent(0)}) -> MathTex   colour-coded maths that never crashes (falls back to uncoloured)",
   "  glow(mob, color=None, strength=1) -> VGroup(halo, mob)      GlowDot(point, color=None)   dot with a soft halo",
+  "  prop(name, height=1.0) -> a ready SVG drawing, for real things. Names: " + PROP_NAMES.join(" ") + ". Never draw these from circles and lines.",
   "  pill(text, color) -> VGroup         rounded tag         tag(mob, text, direction=UP) -> label + leader line",
   "  pop_in(mob) / rise_in(mob) -> Animation   springy grow / drift-up fade; use inside self.play",
   "  live_number(tracker, decimals=2) -> DecimalNumber     live_value(lambda: expr, decimals=2) -> DecimalNumber that always shows expr",

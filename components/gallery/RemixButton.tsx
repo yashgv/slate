@@ -31,7 +31,7 @@ export function RemixButton({ token, label = "Remix", ...props }: { token: strin
       <Button size="sm" variant="secondary" {...props} onClick={() => void remix()} disabled={busy} title="Make your own editable copy of this lesson">
         <Shuffle className="h-3.5 w-3.5" /> {busy ? "Remixing…" : label}
       </Button>
-      {error && <span role="alert" className="max-w-[16rem] text-right text-[11px] text-destructive">{error}</span>}
+      {error && <span role="alert" className="max-w-[16rem] text-right text-xs text-destructive">{error}</span>}
     </span>
   );
 }

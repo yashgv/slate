@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { PLANS } from "../bench/plans";
 import { evaluate, newEnv } from "@/lib/math/evaluate";
 import { parsePlain } from "@/lib/math/parse";
-import { RenderOptions, type Scene } from "@/lib/schema";
+import { parsePlan, RenderOptions, type Scene } from "@/lib/schema";
 import { compileScene, displayedSteps, plain, py, templateFor, templateHeader } from "@/lib/templates";
 
 const options = RenderOptions.parse({ preset: "slate", level: "undergrad", space: "auto", approach: "intuition" });
@@ -106,10 +106,33 @@ describe("displayedSteps", () => {
   });
 });
 
+describe("words on screen", () => {
+  const card = (goal: string, narration: string) => {
+    const plan = parsePlan({ title: "Algorithms", story: "s", insight: "Steps that solve a problem.", scenes: [{ id: 1, title: "Every day", goal, narration }, { id: 2, title: "Next", goal: "g" }] });
+    return compileScene(plan, plan.scenes[0], options)!.code;
+  };
+
+  it("never shows the class a note to whoever makes the video", () => {
+    const code = card("Introduce algorithms using the picture of a recipe.", "A recipe is a list of steps.");
+    expect(code).not.toContain("Introduce");
+    expect(code.match(/A recipe is a list of steps/g)).toHaveLength(1);
+    expect(card("Show a recipe.", "")).toContain("Steps that solve a problem.");
+    expect(card("A recipe has an order.", "Watch.")).toContain("A recipe has an order.");
+  });
+
+  it("clears the caption before a sort's count takes its place", () => {
+    const plan = parsePlan({ title: "t", story: "s", scenes: [{ id: 1, title: "Sorting", goal: "g", narration: "Watch the bars.", interactive: { kind: "sort", algorithm: "bubble", values: [4, 2, 7, 1] } }] });
+    const code = compileScene(plan, plan.scenes[0], options)!.code;
+    expect(code.indexOf("clear_caption")).toBeGreaterThan(code.indexOf("self.caption("));
+    expect(code.indexOf("clear_caption")).toBeLessThan(code.indexOf("summary ="));
+  });
+});
+
 describe("plain", () => {
   it("turns LaTeX into readable words for Text", () => {
     expect(plain("let $h \\to 0$")).toBe("let h → 0");
-    expect(plain("the area under x^2 is \\frac{8}{3}")).toBe("the area under x² is 83");
+    expect(plain("the area under x^2 is \\frac{8}{3}")).toBe("the area under x² is 8/3");
+    expect(plain("\\dfrac{a + b}{2} and x^{10}")).toBe("(a + b)/2 and x¹⁰");
   });
 });
 

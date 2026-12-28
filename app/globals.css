@@ -3,106 +3,109 @@
 @tailwind utilities;
 
 /*
- * Slate design tokens. Light is the primary experience; dark and high
- * contrast redefine the same names, so components never pick a colour.
+ * The Slate brand.
  *
- *   ink       #172033   wordmark, headings
- *   paper     #F7F8FC   page
- *   violet    #715BFF   brand accent (marks, fills); text/buttons use a
- *                       deeper step so they pass WCAG AA (5.9:1 on white)
- *   cyan      #41C9D9   second accent (fills only in light mode)
- *   success   #16A689   fills; text uses a deeper step
- *   error     #E45F69   fills; text uses a deeper step
- *   stage     #0F141A   video and canvas surface, dark in both themes: the
- *                       rendered Manim frames are dark, so the tool matches them
+ * One idea: a right answer is a whole dot. A mistake is the same dot, cut and
+ * slipped by one step (which is also an S, and the logo). See components/Dot.tsx.
  *
- * Contrast of every text/background pair was checked (4.5:1 minimum).
+ *   ink     #152C2E   slate. Type, buttons, the board in dark
+ *   yellow  #FFCB1F   exercise-book yellow. The one brand colour: big fields of
+ *                     it, or a highlight on what is being talked about. Never
+ *                     text on white
+ *   green / red       mean right and wrong, and nothing else
+ *
+ * Flat: no gradients, no glows, no shadows. Buttons end in half discs, like the
+ * dot; everything else is nearly square. Squared paper appears only where
+ * somebody writes maths on it.
+ *
+ * Dark and high contrast redefine the same names, so components never pick a
+ * colour. Text pairs are 4.5:1 or better (tests/brand.test.ts).
  */
 @layer base {
   :root {
-    --background: 230 50% 98%;
-    --foreground: 222 36% 15%;
+    --background: 160 16% 97%;
+    --foreground: 185 37% 13%;
     --card: 0 0% 100%;
-    --card-foreground: 222 36% 15%;
+    --card-foreground: 185 37% 13%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222 36% 15%;
-    --primary: 248 87% 61%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 228 33% 95%;
-    --secondary-foreground: 222 36% 15%;
-    --muted: 228 33% 95%;
-    --muted-foreground: 224 15% 44%;
-    --accent: 248 100% 97%;
-    --accent-foreground: 248 60% 40%;
-    --destructive: 355 57% 51%;
+    --popover-foreground: 185 37% 13%;
+    --primary: 185 37% 13%;
+    --primary-foreground: 46 100% 60%;
+    --secondary: 165 13% 92%;
+    --secondary-foreground: 185 37% 13%;
+    --muted: 165 13% 92%;
+    --muted-foreground: 187 13% 35%;
+    --accent: 48 100% 88%;
+    --accent-foreground: 185 37% 13%;
+    --destructive: 6 74% 44%;
     --destructive-foreground: 0 0% 100%;
-    --success: 168 82% 27%;
-    --border: 226 24% 89%;
-    --input: 226 20% 84%;
-    --ring: 248 87% 61%;
-    --radius: 0.75rem;
+    --success: 158 84% 25%;
+    --border: 168 11% 84%;
+    --input: 175 10% 62%;
+    --ring: 185 37% 13%;
+    --radius: 0.5rem;
 
-    --brand: 248 100% 68%;
-    --cyan: 187 83% 30%;
-    --cyan-fill: 186 67% 55%;
-    --success-fill: 168 77% 37%;
-    --rose: 355 57% 51%;
-    --violet: 248 87% 61%;
-    /* Amber: warnings in checks, and the tangent on the canvas. */
-    --warning: 32 90% 36%;
+    --brand: 46 100% 56%;
+    --cyan: 197 85% 29%;
+    --cyan-fill: 197 70% 50%;
+    --success-fill: 158 70% 38%;
+    --rose: 6 74% 44%;
+    --violet: 214 70% 42%;
+    /* Warnings in checks, and wrong answers nobody has a name for. */
+    --warning: 26 92% 35%;
     --stage: 213 27% 8%;
     --stage-foreground: 210 30% 92%;
-    --sidebar: 230 40% 96.5%;
-    --shadow: 222 40% 20%;
+    --sidebar: 186 40% 10%;
+    /* The lines of squared paper. */
+    --rule: 200 62% 84%;
   }
 
   .dark {
-    --background: 225 42% 9%;
-    --foreground: 224 31% 93%;
-    --card: 224 36% 12%;
-    --card-foreground: 224 31% 93%;
-    --popover: 224 36% 13%;
-    --popover-foreground: 224 31% 93%;
-    --primary: 248 100% 78%;
-    --primary-foreground: 225 42% 9%;
-    --secondary: 224 28% 16%;
-    --secondary-foreground: 224 31% 93%;
-    --muted: 224 28% 15%;
-    --muted-foreground: 222 17% 65%;
-    --accent: 248 40% 20%;
-    --accent-foreground: 248 100% 88%;
-    --destructive: 355 81% 73%;
-    --destructive-foreground: 225 42% 9%;
-    --success: 167 64% 54%;
-    --border: 224 24% 19%;
-    --input: 224 22% 24%;
-    --ring: 248 100% 78%;
+    --background: 186 38% 9%;
+    --foreground: 150 22% 94%;
+    --card: 186 32% 13%;
+    --card-foreground: 150 22% 94%;
+    --popover: 186 32% 14%;
+    --popover-foreground: 150 22% 94%;
+    --primary: 46 100% 60%;
+    --primary-foreground: 185 37% 11%;
+    --secondary: 186 26% 18%;
+    --secondary-foreground: 150 22% 94%;
+    --muted: 186 26% 18%;
+    --muted-foreground: 172 12% 69%;
+    --accent: 186 26% 21%;
+    --accent-foreground: 46 100% 68%;
+    --destructive: 8 92% 71%;
+    --destructive-foreground: 185 37% 11%;
+    --success: 154 60% 56%;
+    --border: 186 20% 24%;
+    --input: 184 14% 42%;
+    --ring: 46 100% 60%;
 
-    --brand: 248 100% 74%;
-    --cyan: 186 70% 63%;
-    --cyan-fill: 186 70% 63%;
-    --success-fill: 167 64% 54%;
-    --rose: 355 81% 73%;
-    --violet: 248 100% 78%;
-    --warning: 43 96% 58%;
+    --cyan: 195 75% 66%;
+    --cyan-fill: 195 75% 60%;
+    --success-fill: 154 60% 50%;
+    --rose: 8 92% 71%;
+    --violet: 208 90% 76%;
+    --warning: 34 96% 63%;
     --stage: 213 27% 7%;
-    --sidebar: 225 42% 7.5%;
-    --shadow: 0 0% 0%;
+    --rule: 190 30% 21%;
   }
 
   /* More contrast: chosen in Settings, or asked for by the operating system. */
   [data-contrast="more"] {
-    --muted-foreground: 224 25% 28%;
-    --border: 224 20% 62%;
-    --input: 224 20% 50%;
-    --primary: 248 70% 48%;
+    --foreground: 185 60% 6%;
+    --muted-foreground: 187 25% 20%;
+    --border: 185 14% 48%;
+    --input: 185 20% 34%;
+    --primary: 185 60% 6%;
   }
-  .dark[data-contrast="more"] {
+  .dark[data-contrast="more"], [data-contrast="more"] .dark {
     --foreground: 0 0% 100%;
-    --muted-foreground: 224 30% 85%;
-    --border: 224 20% 55%;
-    --input: 224 20% 62%;
-    --primary: 248 100% 86%;
+    --muted-foreground: 160 14% 86%;
+    --border: 176 12% 58%;
+    --input: 176 12% 66%;
+    --primary: 46 100% 66%;
   }
 }
 
@@ -118,38 +121,104 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
-    font-feature-settings: "rlig" 1, "calt" 1, "ss01" 1;
+    text-rendering: optimizeLegibility;
   }
   ::selection {
-    background: hsl(var(--primary) / 0.3);
+    background: hsl(var(--brand));
+    color: hsl(185 37% 13%);
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
   }
 }
 
 @layer utilities {
-  /* Primary action fill: solid, so white text keeps its contrast. */
-  .bg-brand {
-    background-color: hsl(var(--primary));
+  /*
+   * A field of the brand yellow. .on-brand is yellow always (a highlight);
+   * .field is yellow by day and slate in dark, for areas too big to glare.
+   */
+  .on-brand, html:not(.dark) .field {
+    --background: 46 100% 56%;
+    --foreground: 185 37% 11%;
+    --card: 48 100% 78%;
+    --card-foreground: 185 37% 11%;
+    --muted-foreground: 185 34% 18%;
+    --primary: 185 37% 11%;
+    --primary-foreground: 46 100% 60%;
+    --secondary: 44 96% 47%;
+    --secondary-foreground: 185 37% 11%;
+    --accent: 44 96% 47%;
+    --accent-foreground: 185 37% 11%;
+    --border: 43 92% 40%;
+    --input: 185 37% 13%;
+    --ring: 185 37% 11%;
+    --success: 158 90% 17%;
+    --rose: 4 86% 34%;
+    --destructive: 4 86% 32%;
+    --warning: 20 95% 26%;
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
   }
-  /* The two frames of the mark: violet meeting cyan. For accents only, never behind text. */
-  .bg-brand-duo {
-    background-image: linear-gradient(115deg, hsl(var(--brand)) 0%, hsl(var(--cyan-fill)) 100%);
-  }
-  .text-brand {
-    background-image: linear-gradient(100deg, hsl(var(--primary)) 0%, hsl(var(--cyan)) 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+  .dark .field {
+    background-color: hsl(var(--sidebar));
+    color: hsl(var(--foreground));
   }
 
-  /* Page atmosphere: a faint drafting grid. The content is the brightest thing on screen. */
   .bg-page {
     background-color: hsl(var(--background));
-    background-image:
-      linear-gradient(hsl(var(--foreground) / 0.025) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(var(--foreground) / 0.025) 1px, transparent 1px);
-    background-size: 32px 32px, 32px 32px;
-    background-attachment: fixed;
   }
+
+  /* Squared paper: only under maths that somebody writes. */
+  .squared {
+    background-color: hsl(var(--card));
+    background-image:
+      linear-gradient(hsl(var(--rule)) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(var(--rule)) 1px, transparent 1px);
+    background-size: 20px 20px;
+    background-position: -1px -1px;
+  }
+
+  /* The dot. Two halves of a disc; how they sit says what happened. */
+  /* :where() so a size, position or display class on the element wins. */
+  :where(.dot) {
+    position: relative;
+    display: inline-block;
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+  }
+  .dot > i {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: currentColor;
+    transition: transform 520ms cubic-bezier(0.3, 1.5, 0.5, 1), opacity 300ms ease;
+  }
+  .dot > i:first-child {
+    /* A full circle each, clipped to a hair over half: round at any size, and no seam when whole. */
+    clip-path: inset(0 calc(50% - 0.4px) 0 0);
+  }
+  .dot > i:last-child {
+    clip-path: inset(0 0 0 50%);
+  }
+  /* Once settled, a whole dot is one unbroken circle. */
+  .dot[data-shape="whole"] > i:first-child {
+    clip-path: inset(0);
+    transition: transform 520ms cubic-bezier(0.3, 1.5, 0.5, 1), opacity 300ms ease, clip-path 0s 520ms;
+  }
+  .dot[data-shape="slip"] > i:first-child { transform: translateY(-25%); }
+  .dot[data-shape="slip"] > i:last-child { transform: translateY(25%); }
+  .dot[data-shape="half"] > i:last-child { opacity: 0; }
+  .dot[data-shape="ring"] {
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 max(2px, 0.13em) currentColor;
+  }
+  .dot[data-shape="ring"] > i { opacity: 0; }
+  /* The logo and the lists of mistakes put themselves right when you point at them. */
+  .mark path { transition: transform 420ms cubic-bezier(0.3, 1.4, 0.5, 1); }
+  a:hover > .lockup .mark path:first-child { transform: translateY(4.5px); }
+  a:hover > .lockup .mark path:last-child { transform: translateY(-4.5px); }
+  .heals:hover .dot[data-shape="slip"] > i { transform: none; }
 
   /* The presentation surface for videos and canvases: dark in both themes, like the rendered frames. */
   .surface-stage {
@@ -157,17 +226,17 @@
     color: hsl(var(--stage-foreground));
   }
 
-  /* Elevation, from the shadow token so it softens in dark mode. */
+  /* Edges, not shadows. */
   .elev-1 {
-    box-shadow: 0 1px 2px hsl(var(--shadow) / 0.06), 0 0 0 1px hsl(var(--border));
+    box-shadow: inset 0 0 0 1px hsl(var(--border));
   }
   .elev-2 {
-    box-shadow: 0 1px 2px hsl(var(--shadow) / 0.05), 0 8px 24px -12px hsl(var(--shadow) / 0.18), 0 0 0 1px hsl(var(--border));
+    box-shadow: 0 0 0 1px hsl(var(--border));
   }
 
   /* A typeset number or label: tabular figures, never jumping as values change. */
   .figure {
-    font-family: var(--font-mono);
+    font-family: var(--font-display), ui-sans-serif, sans-serif;
     font-variant-numeric: tabular-nums;
   }
 
@@ -228,31 +297,21 @@
     text-align: left;
   }
 
-  /* Panels: the card surface with a hairline and a soft lift. */
   .panel {
     background: hsl(var(--card));
-    box-shadow:
-      0 0 0 1px hsl(var(--border)),
-      0 1px 2px hsl(var(--shadow) / 0.05),
-      0 12px 32px -18px hsl(var(--shadow) / 0.22);
+    box-shadow: 0 0 0 1px hsl(var(--border));
   }
 
-  /*
-   * Type scale. One place for every role in the brief: marketing display,
-   * workspace headings, explanation text, captions, labels and metadata.
-   */
-  .t-display { font-size: clamp(2.4rem, 5.6vw, 4.25rem); line-height: 1.02; letter-spacing: -0.035em; font-weight: 600; }
-  .t-h1 { font-size: clamp(1.6rem, 3vw, 2.1rem); line-height: 1.15; letter-spacing: -0.025em; font-weight: 600; }
-  .t-h2 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -0.015em; font-weight: 600; }
-  .t-h3 { font-size: 1rem; line-height: 1.4; letter-spacing: -0.01em; font-weight: 600; }
-  .t-body { font-size: 0.9375rem; line-height: 1.65; }
+  /* Type scale. Headings are Gabarito, set tight and heavy; reading text is Atkinson Hyperlegible. */
+  .t-poster { font-family: var(--font-display); font-size: clamp(2.9rem, 7.2vw, 5.75rem); line-height: 0.93; letter-spacing: -0.035em; font-weight: 800; }
+  .t-display { font-family: var(--font-display); font-size: clamp(2.2rem, 5vw, 3.75rem); line-height: 0.98; letter-spacing: -0.028em; font-weight: 800; }
+  .t-h1 { font-family: var(--font-display); font-size: clamp(1.8rem, 3.2vw, 2.5rem); line-height: 1.05; letter-spacing: -0.022em; font-weight: 800; }
+  .t-h2 { font-family: var(--font-display); font-size: 1.375rem; line-height: 1.2; letter-spacing: -0.012em; font-weight: 700; }
+  .t-h3 { font-family: var(--font-display); font-size: 1.0625rem; line-height: 1.35; letter-spacing: -0.005em; font-weight: 700; }
+  .t-body { font-size: 1rem; line-height: 1.6; }
   .t-caption { font-size: 0.9375rem; line-height: 1.45; font-weight: 500; }
-  .t-label { font-size: 0.75rem; line-height: 1.2; font-weight: 500; letter-spacing: 0.01em; }
-  .t-meta { font-size: 0.6875rem; line-height: 1.3; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 500; color: hsl(var(--muted-foreground)); }
-
-  .glow-primary {
-    box-shadow: 0 1px 2px hsl(var(--shadow) / 0.12), 0 6px 18px -8px hsl(var(--primary) / 0.5);
-  }
+  .t-label { font-size: 0.8125rem; line-height: 1.2; font-weight: 500; }
+  .t-meta { font-size: 0.8125rem; line-height: 1.3; font-weight: 500; color: hsl(var(--muted-foreground)); }
 
   .scroll-thin {
     scrollbar-width: thin;

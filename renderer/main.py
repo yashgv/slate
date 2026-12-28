@@ -89,15 +89,30 @@ SCENE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 TEX_DIR.mkdir(parents=True, exist_ok=True)
 TEXT_DIR.mkdir(parents=True, exist_ok=True)
 
-TOOLKIT = Path(__file__).with_name("motionkit.py")
+HERE = Path(__file__).resolve().parent
+# What a scene is drawn with: the toolkits, the SVG art and the fonts.
+TOOLKITS = [HERE / "motionkit.py", HERE / "picturekit.py", HERE / "atlas.py", HERE / "diagrams.py"]
+KIT_FILES = [*TOOLKITS, *sorted((HERE / "art").glob("*.svg")), *sorted((HERE / "fonts").glob("*.ttf"))]
 # Bump when the script contract changes (toolkit API, sandbox rules, job fields).
 # 2 = Slate maths toolkit, layout audit and contact sheets. 3 = check mode.
 # 4 = per-scene segments, DELETE /jobs/{id}, bounded queue, authed /files.
 # 5 = render-time prediction in check mode, readable tracebacks, frames list, check "only".
 # 6 = shared TeX cache, cached check results, per-scene stats, scene time_scale.
-API_VERSION = 6
-TOOLKIT_HASH = (hashlib.sha256(TOOLKIT.read_bytes()).hexdigest()[:12]
-                if TOOLKIT.is_file() else None)
+# 7 = picturekit: SVG art, brand fonts and trusted picture scenes.
+# 8 = atlas and diagrams: pictures for every subject.
+API_VERSION = 8
+
+
+def _kit_hash() -> str | None:
+    if not all(f.is_file() for f in TOOLKITS):
+        return None
+    h = hashlib.sha256()
+    for f in KIT_FILES:
+        h.update(f.name.encode() + b"\0" + f.read_bytes())
+    return h.hexdigest()[:12]
+
+
+TOOLKIT_HASH = _kit_hash()
 
 RESOLUTIONS: dict[tuple[str, str], tuple[int, int, int]] = {
     # (aspect, quality) -> (width, height, fps)
@@ -621,7 +636,8 @@ async def _run_job(job_id: str, req: RenderRequest) -> None:
         work = Path(tmp)
         script = work / "scene.py"
         script.write_text(req.code, encoding="utf-8")
-        shutil.copy(TOOLKIT, work / "motionkit.py")
+        for kit in TOOLKITS:
+            shutil.copy(kit, work / kit.name)
         frame_w, frame_h = FRAME_SIZE[req.options.aspect]
         shared = (f"tex_dir = {TEX_DIR.as_posix()}\ntext_dir = {TEXT_DIR.as_posix()}\n"
                   if SHARED_TEX_CACHE else "")
@@ -634,11 +650,13 @@ async def _run_job(job_id: str, req: RenderRequest) -> None:
         size = ["--resolution", f"{width},{height}", "--frame_rate", str(fps)]
         gate = RENDER_GATE
         audit_dir = work / "audit"
-        audit_env = {"SLATE_AUDIT_DIR": str(audit_dir)}
+        audit_env = {"SLATE_AUDIT_DIR": str(audit_dir), "SLATE_KIT_DIR": str(HERE)}
 
         async def manim(scene: str, extra: list[str], timeout: int, check: bool = False) -> str | None:
             """Run one scene; return None on success or a readable failure."""
-            cmd = ["manim", "render", "--media_dir", f"media/{scene}", *extra,
+            # Manim's own cache hashes every object before every animation (about 15% of a render)
+            # to reuse clips from an earlier run in the same folder; this folder is always new.
+            cmd = ["manim", "render", "--disable_caching", "--media_dir", f"media/{scene}", *extra,
                    "--progress_bar", "none", "--verbosity", "WARNING", str(script), scene]
             env = {**audit_env, "SLATE_CHECK": "1"} if check else audit_env
             async with gate:
@@ -867,7 +885,7 @@ async def health() -> dict[str, Any]:
     ffmpeg = shutil.which("ffmpeg")
     latex = shutil.which("latex")
     return {
-        "ok": bool(manim and ffmpeg and TOOLKIT.is_file()),
+        "ok": bool(manim and ffmpeg and bool(TOOLKIT_HASH)),
         # The web app refuses a renderer whose API is older than it expects:
         # an outdated image rejects every script, and no repair can fix that.
         "api": API_VERSION,

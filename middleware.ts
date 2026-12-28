@@ -25,8 +25,9 @@ function newOwner() {
  * The public face of the product needs no password: the landing page (its
  * demo runs in the browser), privacy, shared explanations and their embeds,
  * share images, and the share API a recipient uses to try the challenge.
+ * Students join a warm-up with the code on the board, so that needs none either.
  */
-const PUBLIC = /^\/(privacy|gallery|api\/gallery|s\/[^/]+(\/opengraph-image[^/]*)?|l\/[^/]+|c\/[^/]+|embed\/[^/]+|api\/share\/[^/]+|api\/shared\/[^/]+|api\/events|opengraph-image[^/]*|examples\/[^/]+|icon\.svg|sitemap\.xml|robots\.txt)?$/;
+const PUBLIC = /^\/(privacy|demo|join(\/[^/]+)?|api\/join\/[^/]+|gallery|api\/gallery|s\/[^/]+(\/opengraph-image[^/]*)?|l\/[^/]+|c\/[^/]+|embed\/[^/]+|api\/share\/[^/]+|api\/shared\/[^/]+|api\/events|opengraph-image[^/]*|examples\/[^/]+|icon\.svg|sitemap\.xml|robots\.txt)?$/;
 
 /** A shared lesson's own API reads carry their share token; the route checks it. */
 function sharedLessonRead(req: NextRequest) {

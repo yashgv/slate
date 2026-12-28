@@ -43,10 +43,9 @@ export function TraceDemo() {
   };
 
   return (
-    <div className="overflow-hidden rounded-3xl border border-border bg-card/70 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.9)] backdrop-blur">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border bg-background/50 px-4 py-3 sm:px-6">
-        <span className="text-xs font-medium uppercase tracking-[0.14em] text-primary">Live</span>
-        <span className="text-xs text-muted-foreground">Runs in your browser · edit anything</span>
+    <div className="overflow-hidden rounded-3xl border border-border bg-card elev-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3 sm:px-6">
+        <span className="text-sm text-muted-foreground">Edit anything. It runs in your browser.</span>
         <div className="ml-auto flex flex-wrap gap-1.5" role="group" aria-label="Examples">
           {EXAMPLES.map((ex) => (
             <button
@@ -58,7 +57,7 @@ export function TraceDemo() {
               }}
               aria-pressed={problem === ex.problem && attempt === ex.attempt}
               className={cn(
-                "rounded-full border px-2.5 py-1 font-mono text-[11px] transition-colors",
+                "rounded-full border px-2.5 py-1 font-mono text-xs transition-colors",
                 problem === ex.problem ? "border-primary/50 bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:text-foreground",
               )}
             >
@@ -95,7 +94,7 @@ export function TraceDemo() {
             Try fixing the working: write <code className="font-mono text-foreground/80">x^2 + 4x + 4</code> and watch the verdict change. Or break it a new way.
           </p>
           {/* Timing is measured in this browser, so it is shown only once mounted (the server's figure would differ). */}
-          <p className="figure text-[11px] text-muted-foreground" aria-live="polite">
+          <p className="figure text-xs text-muted-foreground" aria-live="polite">
             {mounted ? "checked in " + (diagnosis.ms ?? 0) + " ms · " : ""}{diagnosis.checks.verified} step{diagnosis.checks.verified === 1 ? "" : "s"} verified{diagnosis.checks.unverified ? " · " + diagnosis.checks.unverified + " not checked" : ""}
           </p>
         </div>

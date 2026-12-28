@@ -315,7 +315,7 @@ export function SimCanvas({
               </div>
             );
           })}
-          <button type="button" onClick={() => change(() => setValues(compiled.defaults))} className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground">
+          <button type="button" onClick={() => change(() => setValues(compiled.defaults))} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
             <RotateCcw className="h-3 w-3" /> Reset
           </button>
         </div>

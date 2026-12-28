@@ -26,8 +26,7 @@ export default async function GalleryPage() {
       <main id="main" className="mx-auto max-w-6xl space-y-10 px-4 py-14 sm:px-6">
         <header className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="max-w-2xl">
-            <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary">Gallery</p>
-            <h1 className="mt-3 font-display text-4xl font-medium tracking-tight sm:text-5xl">Watch it. Remix it. Make it yours.</h1>
+            <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Watch it. Remix it. Make it yours.</h1>
             <p className="mt-4 text-[15px] leading-relaxed text-muted-foreground">
               Explanations people chose to share, with their maths checked. Watching one takes no waiting; remixing copies the
               storyboard and video into your own lesson, ready to change: a different example, a slower pace, another angle.

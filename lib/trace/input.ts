@@ -209,7 +209,7 @@ export type Detected =
 
 const UNSUPPORTED: [RegExp, string][] = [
   [/\b(integrat\w*|antiderivative)\b|∫|\\int/i, "integration"],
-  [/\b(solve|roots? of|zeros? of)\b/i, "solving equations"],
+  [/\b(solve|roots? of|zeros? of)\b/i, "an equation other than a linear one in one unknown"],
   [/\b(prove|proof|show that)\b/i, "proofs"],
   [/\blim(it)?\b|\\lim/i, "limits"],
   [/\b(matri(x|ces)|eigen\w*|determinant)\b/i, "linear algebra"],

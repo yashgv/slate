@@ -1,244 +1,196 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Check, Clapperboard, Compass, FlaskConical, Lock, PenLine, ScanSearch, Share2, Target } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { Dot, type DotShape } from "@/components/Dot";
+import { DemoRoom } from "@/components/class/DemoRoom";
 import { LiveDemo } from "@/components/marketing/LiveDemo";
 import { SiteFooter, SiteNav } from "@/components/marketing/SiteChrome";
 import { TraceDemo } from "@/components/marketing/TraceDemo";
+import { MathText, Tex } from "@/components/math/Tex";
 import { Button } from "@/components/ui/button";
 import { BRAND } from "@/lib/brand";
-import { DOMAIN_IDS, DOMAINS } from "@/lib/domains";
+import { checkProblem, closeup } from "@/lib/class/model";
+import { possibleMistakes } from "@/lib/trace/engine";
+import { makeProblem, SKILL_IDS } from "@/lib/trace/problems";
+import { SKILLS } from "@/lib/trace/skills";
 
 export const metadata: Metadata = {
   title: { absolute: "Slate · " + BRAND.tagline },
   description: BRAND.promise,
 };
 
-const ICONS = { explore: Compass, trace: ScanSearch, motion: Clapperboard, lab: FlaskConical, practice: Target, studio: PenLine } as const;
-
-const STEPS = [
-  { title: "Ask", body: "A concept, a problem, an algorithm or your own notes. Slate reads the domain and the concept without a model call, and tells you what it read." },
-  { title: "Slate picks the picture", body: "An animation, an experiment you can change, a step-by-step derivation or a structured explanation: whichever shows the idea, not whichever looks busiest." },
-  { title: "Checked before you see it", body: "Formulas are tested, derivation steps verified, and every lab and template computes its numbers from the same function. What cannot be checked is labelled unverified." },
-  { title: "Then you do it", body: "Predict before the reveal, solve a new problem, and progress moves only when you get it right on your own." },
+/** Five minutes, drawn to scale: three to answer, one to talk, one to try again. */
+const ROUTINE: { from: string; title: string; body: string; dots: [DotShape, string, number][] }[] = [
+  { from: "0:00", title: "Everyone answers", body: "Put the problem on the board. Students scan the code, pick a nickname and show their working on any phone or laptop. Nobody sees anyone else's answer.", dots: [["whole", "text-foreground", 28]] },
+  { from: "3:00", title: "You reveal", body: "Answers sort themselves by mistake. Open the biggest group and ask the class.", dots: [["whole", "text-success", 8], ["slip", "text-rose", 19], ["ring", "text-muted-foreground", 1]] },
+  { from: "4:00", title: "They try again", body: "Same idea, new numbers. You see who it helped.", dots: [["whole", "text-success", 24], ["slip", "text-rose", 4]] },
 ];
 
-const AUDIENCES = [
-  { who: "Students", what: "Paste your working and find the exact step that breaks; open a lab and move the variable that confuses you; practise until you can do it unaided." },
-  { who: "Teachers and creators", what: "Start from a lab or a sentence, edit the storyboard scene by scene, render a preview then the final video, and share a collection with your class." },
-  { who: "Engineers and data people", what: "See gradient descent diverge, watch sorting and graph search run step by step, and turn the same run into a video for a design review." },
-  { who: "Researchers and the curious", what: "Explain an idea at four depths, from intuition to expert, with every checkable claim checked and every unchecked one marked." },
+const LEGEND: [DotShape, string, string][] = [
+  ["whole", "text-success", "Right"],
+  ["slip", "text-rose", "One step slipped"],
+  ["half", "text-foreground", "Right so far, not finished"],
+  ["ring", "text-muted-foreground", "Not sure yet"],
 ];
+
+/** Real output, computed when the page is built: a problem, a wrong answer, and what Slate says about it. */
+const SPOTTED = [
+  ["Solve 5x + 3 = 2x + 12", "moved-without-sign"],
+  ["Work out 1/2 + 1/3", "tops-and-bottoms"],
+  ["Expand (2x + 3)^2", "coefficient-not-squared"],
+  ["Evaluate x^2 - 4x when x = -3", "negative-power-sign"],
+  ["Solve 2(x + 3) = 16", "distributed-first-only"],
+  ["Differentiate sin(x^2 + 1)", "forgot-inner-derivative"],
+].flatMap(([problem, id]) => {
+  const m = possibleMistakes(problem).find((x) => x.id === id);
+  const c = checkProblem(problem);
+  const up = m && closeup(problem, m.answer);
+  return m && c.ok && up?.wrongLatex ? [{ id, latex: c.latex, wrong: up.wrongLatex, title: m.title, ask: up.ask }] : [];
+});
+
+const TOPICS = SKILL_IDS.map((id) => {
+  const problem = makeProblem(id, 3);
+  const c = checkProblem(problem);
+  return { id, title: SKILLS[id].title, problem, latex: c.ok ? c.latex : problem };
+});
 
 export default function Landing() {
-  const supported = DOMAIN_IDS.filter((d) => DOMAINS[d].supported.length);
   return (
     <>
       <SiteNav />
       <main id="main">
-        {/* Hero */}
-        <section className="mx-auto grid max-w-6xl grid-cols-1 gap-12 px-4 pb-20 pt-14 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-center lg:pt-20">
-          <div>
-            <p className="t-meta">Slate · visual explanations you can check</p>
-            <h1 className="t-display mt-5 [text-wrap:balance]">
-              Complex ideas. <span className="text-brand">Crystal-clear</span> understanding.
-            </h1>
-            <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground">
-              Explore concepts through beautiful animations, interactive experiments and evidence-based explanations. Don&apos;t just learn what happens.
-              Discover why.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild variant="brand" size="lg">
-                <Link href="/app">
-                  Start exploring <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Button>
-              <Button asChild variant="outline" size="lg">
-                <a href="#example">Watch an example</a>
-              </Button>
+        <section className="field">
+          <div className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6 lg:pb-20 lg:pt-10">
+            <h1 className="t-poster [text-wrap:balance] dark:text-brand">{BRAND.tagline}</h1>
+            <div className="mt-6 flex flex-wrap items-end justify-between gap-x-12 gap-y-6">
+              <p className="max-w-xl text-xl leading-snug">
+                A five-minute maths warm-up. Your class answers on their phones, Slate groups them by the mistake behind each answer, and you teach the one that matters.
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <Button asChild variant="brand" size="lg"><Link href="/app/teach">Set up a class <ArrowRight className="h-4 w-4" /></Link></Button>
+                <Button asChild variant="outline" size="lg"><Link href="/join">I have a code</Link></Button>
+              </div>
             </div>
-            <p className="mt-5 flex items-center gap-2 text-sm text-muted-foreground">
-              <Lock className="h-3.5 w-3.5 text-success" /> No account needed. Private until you share.
-            </p>
+            <div id="demo" className="dark mt-7 scroll-mt-24">
+              <DemoRoom problem="Expand (x + 3)^2" embedded />
+            </div>
+            <p className="mt-4 font-medium">Go on, run it. The 28 students are pretend; everything else is what you&apos;ll get.</p>
           </div>
-          <LiveDemo />
         </section>
 
-        {/* Six experiences */}
-        <section aria-labelledby="six-h" className="border-t bg-card/60">
-          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-            <Heading id="six-h" kicker="One idea, six ways in" title={BRAND.philosophy} />
-            <ul className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {BRAND.experiences.map((x) => {
-                const Icon = ICONS[x.id];
-                return (
-                  <li key={x.id} className="rounded-2xl bg-card p-5 elev-1">
-                    <Icon className="h-5 w-5 text-primary" />
-                    <h3 className="t-h3 mt-3">{x.name}</h3>
-                    <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{x.line}</p>
-                  </li>
-                );
-              })}
+        <section id="spots" aria-labelledby="spots-h" className="scroll-mt-16 bg-card">
+          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:py-28">
+            <div className="grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-end">
+              <div>
+                <h2 id="spots-h" className="t-display [text-wrap:balance]">A wrong answer is a right one that slipped.</h2>
+                <p className="mt-5 max-w-2xl text-lg leading-relaxed text-muted-foreground">Slate finds the step. It names a mistake only when the student&apos;s line is exactly what that mistake produces. If it isn&apos;t sure, it says so and shows you the answer. No AI marks your class.</p>
+              </div>
+              <ul className="space-y-3 text-lg">
+                {LEGEND.map(([shape, color, label]) => <li key={label} className="flex items-center gap-4"><Dot shape={shape} className={"h-6 w-6 " + color} /> {label}</li>)}
+              </ul>
+            </div>
+            <ul className="mt-14 border-t-2 border-foreground">
+              {SPOTTED.map((m) => (
+                <li key={m.id} className="heals grid gap-x-10 gap-y-4 border-b border-border py-6 md:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]">
+                  <div className="squared self-start rounded-lg px-4 py-3 elev-1">
+                    <p className="overflow-x-auto text-lg scroll-thin"><Tex>{m.latex}</Tex></p>
+                    <p className="mt-1 overflow-x-auto text-2xl text-rose scroll-thin"><Tex>{m.wrong}</Tex></p>
+                  </div>
+                  <div className="self-center">
+                    <h3 className="flex items-baseline gap-4 text-[1.7rem] font-extrabold leading-[1.1] tracking-[-0.02em]"><Dot shape="slip" className="h-5 w-5 text-rose" /> {m.title}</h3>
+                    <p className="mt-2 pl-9 text-lg text-muted-foreground"><span className="font-semibold text-foreground">Ask the class:</span> <MathText>{m.ask}</MathText></p>
+                  </div>
+                </li>
+              ))}
             </ul>
           </div>
         </section>
 
-        {/* How it works */}
-        <section id="how" aria-labelledby="how-h" className="scroll-mt-20 border-t">
-          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-            <Heading id="how-h" kicker="How it works" title="Understanding first. Decoration never." />
-            <ol className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-4">
-              {STEPS.map((s, i) => (
-                <li key={s.title} className="rounded-2xl border p-5">
-                  <span className="figure text-sm text-primary">0{i + 1}</span>
-                  <h3 className="t-h3 mt-2">{s.title}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{s.body}</p>
+        <section id="how" aria-labelledby="how-h" className="scroll-mt-16">
+          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:py-28">
+            <h2 id="how-h" className="t-display">Five minutes, start to finish.</h2>
+            <p className="mt-5 max-w-2xl text-lg leading-relaxed text-muted-foreground">Nothing to prepare. The problem is already chosen from what your class got wrong last time. Use it, swap it, or type your own.</p>
+            <ol className="mt-12 grid gap-x-1 gap-y-10 lg:grid-cols-[3fr_1fr_1fr]">
+              {ROUTINE.map((r) => (
+                <li key={r.from}>
+                  <div className="flex min-h-[6.5rem] flex-wrap content-center gap-x-[0.4rem] gap-y-3 bg-card px-4 py-4 elev-1" aria-hidden="true">
+                    {r.dots.flatMap(([shape, color, n], j) => Array.from({ length: n }, (_, i) => <Dot key={j + "-" + i} shape={shape} className={"h-3 w-3 " + color} />))}
+                  </div>
+                  <p className="figure mt-4 text-4xl font-extrabold leading-none">{r.from}</p>
+                  <h3 className="t-h2 mt-3">{r.title}</h3>
+                  <p className="mt-1.5 max-w-md pr-4 leading-relaxed text-muted-foreground">{r.body}</p>
                 </li>
               ))}
             </ol>
+            <p className="mt-12 max-w-2xl border-t-2 border-foreground pt-5 text-lg"><span className="figure font-extrabold">5:00</span> The next warm-up is ready, and it tells you why it was picked.</p>
           </div>
         </section>
 
-        {/* Motion + Lab: the same run, twice */}
-        <section id="example" aria-labelledby="motion-h" className="scroll-mt-20 border-t bg-card/60">
-          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-            <Heading
-              id="motion-h"
-              kicker="Motion and Lab"
-              title="The video and the experiment are the same computation."
-              body="This video was rendered by Manim from the gradient-descent lab's own settings, with no AI involved. Open the lab and the browser steps through exactly these iterates, live, as you move the learning rate."
-            />
-            <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-start">
-              <figure className="overflow-hidden rounded-2xl surface-stage elev-2">
-                <video controls preload="none" poster="/examples/gradient-descent.jpg" className="block aspect-video w-full" aria-describedby="example-caption">
-                  <source src="/examples/gradient-descent.mp4" type="video/mp4" />
-                </video>
-                <figcaption id="example-caption" className="px-4 py-3 text-sm text-stage-foreground/80">
-                  Gradient descent with η = 0.4 on L(x) = ½(x − 1)² + ½. Rendered by the descent template (Manim Community 0.21), preview quality.
-                </figcaption>
-              </figure>
-              <div className="space-y-4">
-                {[
-                  ["Scene plans, not random code", "Every lesson is a typed, versioned storyboard. Scenes a trusted template covers compile with no model call; the rest are generated, sandboxed and checked before they render."],
-                  ["Preview first, final when you want it", "Renders run in the background in an isolated worker with no network access. Identical scenes are cached by content, so a re-render redoes only what changed."],
-                  ["Interaction without re-rendering", "Sliders never regenerate the video. The lab recomputes in your browser in milliseconds from the same parameter model the video was rendered from."],
-                ].map(([t, b]) => (
-                  <div key={t} className="rounded-2xl bg-card p-5 elev-1">
-                    <h3 className="t-h3">{t}</h3>
-                    <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{b}</p>
-                  </div>
-                ))}
-                <Button asChild variant="outline">
-                  <Link href="/app/lab/descent">
-                    Open the gradient descent lab <ArrowRight className="h-4 w-4" />
+        <section id="privacy" aria-labelledby="privacy-h" className="dark scroll-mt-16 bg-sidebar text-foreground">
+          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:py-28">
+            <h2 id="privacy-h" className="t-display max-w-4xl [text-wrap:balance]">Mistakes go on the board. <span className="text-brand">Names never do.</span></h2>
+            <dl className="mt-12 grid gap-x-12 gap-y-8 md:grid-cols-2">
+              {[
+                ["No accounts, no emails", "A nickname is enough to join."],
+                ["Gone after 30 days", "Nicknames and answers are deleted. You keep the class's counts."],
+                ["No following students around", "One warm-up can't be linked to the next, not even by you."],
+                ["Nothing goes to an AI company", "Answers are checked on Slate's own server."],
+              ].map(([t, d]) => <div key={t} className="border-t border-border pt-5"><dt className="t-h2">{t}</dt><dd className="mt-1.5 text-lg text-muted-foreground">{d}</dd></div>)}
+            </dl>
+          </div>
+        </section>
+
+        <section id="scope" aria-labelledby="scope-h" className="scroll-mt-16 bg-card">
+          <div className="mx-auto grid max-w-6xl gap-x-16 gap-y-8 px-4 py-20 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:py-28">
+            <div>
+              <h2 id="scope-h" className="t-display">What it covers</h2>
+              <p className="mt-5 text-lg leading-relaxed text-muted-foreground">Pick one to try it with the pretend class.</p>
+              <p className="mt-4 text-muted-foreground">Not yet: simultaneous and quadratic equations, geometry, statistics, integration, or photos of handwritten work.</p>
+            </div>
+            <ul className="border-t-2 border-foreground">
+              {TOPICS.map((t) => (
+                <li key={t.id} className="border-b border-border">
+                  <Link href={"/demo?p=" + encodeURIComponent(t.problem)} aria-label={"Try " + t.title + " with a pretend class"} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-2 py-3 hover:bg-brand hover:text-[hsl(185_37%_11%)]">
+                    <span className="font-display text-xl font-bold">{t.title}</span>
+                    <span className="text-lg"><Tex>{t.latex}</Tex></span>
                   </Link>
-                </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        <section id="trace" aria-labelledby="trace-h" className="scroll-mt-16">
+          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:py-28">
+            <h2 id="trace-h" className="t-display max-w-3xl [text-wrap:balance]">Stuck on homework? Same help.</h2>
+            <p className="mt-5 max-w-2xl text-lg leading-relaxed text-muted-foreground">Paste the working and see the exact step that slipped. Change the lines below and watch.</p>
+            <div className="mt-10"><TraceDemo /></div>
+          </div>
+        </section>
+
+        <section id="example" aria-labelledby="more-h" className="scroll-mt-16 bg-card">
+          <div className="mx-auto grid max-w-6xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-center lg:py-28">
+            <div>
+              <h2 id="more-h" className="t-display [text-wrap:balance]">For days a picture says it better</h2>
+              <p className="mt-5 text-lg leading-relaxed text-muted-foreground">In a lab, the class changes one number and watches the idea respond. Animated lessons turn a topic into a short video; those take several minutes to make, so do it ahead of time.</p>
+              <div className="mt-7 flex flex-wrap gap-3">
+                <Button asChild variant="outline"><Link href="/app/lab">Open the labs</Link></Button>
+                <Button asChild variant="outline"><Link href="/gallery">See lessons people made</Link></Button>
               </div>
             </div>
+            <LiveDemo />
           </div>
         </section>
 
-        {/* Trace */}
-        <section id="trace" aria-labelledby="trace-h" className="scroll-mt-20 border-t">
-          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-            <Heading
-              id="trace-h"
-              kicker="Trace"
-              title="Find the exact step where the reasoning breaks."
-              body="Edit the working below. Slate's own checker, not a language model, compares every step with the truth, and says whether its evidence is an exact proof or agreement at sampled points. Runs entirely in your browser."
-            />
-            <div className="mt-10">
-              <TraceDemo />
-            </div>
-          </div>
-        </section>
-
-        {/* Use cases */}
-        <section aria-labelledby="who-h" className="border-t bg-card/60">
-          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-            <Heading id="who-h" kicker="Who it is for" title="For anyone who wants to see why, not just what." />
-            <ul className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-2">
-              {AUDIENCES.map((a) => (
-                <li key={a.who} className="rounded-2xl bg-card p-5 elev-1">
-                  <h3 className="t-h3">{a.who}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{a.what}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
-        {/* Scope, honestly */}
-        <section id="scope" aria-labelledby="scope-h" className="scroll-mt-20 border-t">
-          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-            <Heading
-              id="scope-h"
-              kicker="What works today"
-              title="Every topic below has a working lab, template or checker."
-              body="Slate will try to explain anything, but it only claims what it has built and tested. Everything else is explained without live checking, and labelled that way."
-            />
-            <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-              {supported.map((d) => (
-                <div key={d} className="rounded-2xl border p-5">
-                  <h3 className="t-h3">{DOMAINS[d].name}</h3>
-                  <ul className="mt-3 space-y-1.5 text-sm">
-                    {DOMAINS[d].supported.map((t) => (
-                      <li key={t} className="flex items-start gap-2">
-                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" /> {t}
-                      </li>
-                    ))}
-                  </ul>
-                  {DOMAINS[d].planned.length > 0 && <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Not yet: {DOMAINS[d].planned.slice(0, 4).join(", ")}.</p>}
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Privacy */}
-        <section id="privacy" aria-labelledby="privacy-h" className="scroll-mt-20 border-t bg-card/60">
-          <div className="mx-auto grid max-w-6xl grid-cols-1 gap-10 px-4 py-20 sm:px-6 md:grid-cols-2">
-            <Heading id="privacy-h" kicker="Privacy" title="Your learning belongs to you." />
-            <ul className="space-y-3 text-[15px] leading-relaxed">
-              {[
-                "Private by default. No account needed; with one, your work follows you, and nobody else.",
-                "Share with a link you control: unlisted or public, with an expiry, revocable one link at a time.",
-                "Nothing you write, upload or answer is sent to analytics. Videos are served only to you or to a live link.",
-                "Download everything as JSON, or delete it all, from Settings, any time.",
-              ].map((t) => (
-                <li key={t} className="flex gap-3">
-                  <Share2 className="mt-1 h-4 w-4 shrink-0 text-primary" /> {t}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
-        {/* CTA */}
-        <section className="border-t">
-          <div className="mx-auto max-w-6xl px-4 py-24 text-center sm:px-6">
-            <h2 className="t-display mx-auto max-w-3xl [text-wrap:balance]">{BRAND.tagline}</h2>
-            <p className="mx-auto mt-5 max-w-xl text-lg text-muted-foreground">{BRAND.short}</p>
-            <Button asChild variant="brand" size="lg" className="mt-8">
-              <Link href="/app">
-                Start exploring <ArrowRight className="h-4 w-4" />
-              </Link>
-            </Button>
+        <section className="field heals relative overflow-hidden">
+          <Dot shape="slip" className="pointer-events-none absolute -right-24 top-1/2 !hidden h-[20rem] w-[20rem] -translate-y-1/2 dark:text-brand md:!block lg:right-24" />
+          <div className="relative mx-auto max-w-6xl px-4 py-24 sm:px-6 lg:py-36">
+            <h2 className="t-poster max-w-[9ch]">Try it next lesson.</h2>
+            <Button asChild variant="brand" size="lg" className="mt-9"><Link href="/app/teach">Set up a class <ArrowRight className="h-4 w-4" /></Link></Button>
           </div>
         </section>
       </main>
       <SiteFooter />
     </>
-  );
-}
-
-function Heading({ id, kicker, title, body }: { id: string; kicker: string; title: string; body?: string }) {
-  return (
-    <div className="max-w-3xl">
-      <p className="t-meta">{kicker}</p>
-      <h2 id={id} className="mt-3 text-[clamp(1.8rem,3.4vw,2.6rem)] font-semibold leading-[1.08] tracking-[-0.03em] [text-wrap:balance]">
-        {title}
-      </h2>
-      {body && <p className="mt-4 text-[17px] leading-relaxed text-muted-foreground">{body}</p>}
-    </div>
   );
 }

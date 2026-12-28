@@ -31,7 +31,7 @@ export function DerivationPanel({
   return (
     <div className="space-y-4">
       <header>
-        <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+        <p className="text-[11px] font-medium text-muted-foreground">
           Scene {index + 1} of {plan.scenes.length}
         </p>
         <h3 className="mt-1 font-display text-lg font-medium leading-snug">{scene.title || scene.goal}</h3>
@@ -77,7 +77,7 @@ export function DerivationPanel({
 
       {loose.length > 0 && (
         <div>
-          {steps.length > 0 && <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Also shown</p>}
+          {steps.length > 0 && <p className="mb-1 text-[11px] font-medium text-muted-foreground">Also shown</p>}
           <ul className="tex-left space-y-0.5">
             {loose.map((e) => {
               const status = statusFor(e, ["algebra"]);
@@ -102,7 +102,7 @@ export function DerivationPanel({
 
       {plan.notation.length > 0 && (
         <div>
-          <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Notation</p>
+          <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">Notation</p>
           <ul className="flex flex-wrap gap-x-4 gap-y-1">
             {plan.notation.map((n) => (
               <li key={n.symbol} className="flex items-center gap-1.5 text-xs">

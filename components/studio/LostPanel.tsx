@@ -193,7 +193,7 @@ export function LostPanel({
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-primary/30 bg-primary/[0.06] p-3">
-        <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-primary">
+        <p className="text-[11px] font-medium text-primary">
           Scene {index + 1}
           {at != null ? " · " + formatTime(at) : ""}
         </p>

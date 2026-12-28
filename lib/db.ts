@@ -166,6 +166,56 @@ export const MIGRATIONS: { id: number; name: string; sql: string }[] = [
       CREATE INDEX remixes_source ON remixes(source_lesson_id);
     `,
   },
+  {
+    id: 3,
+    name: "classes and warm-ups",
+    sql: `
+      CREATE TABLE classes (
+        id         TEXT PRIMARY KEY,
+        owner_id   TEXT NOT NULL,
+        name       TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+        skill      TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX classes_owner ON classes(owner_id);
+
+      -- One warm-up. join_code is what students type; it is cleared when the warm-up ends.
+      CREATE TABLE warmups (
+        id            TEXT PRIMARY KEY,
+        class_id      TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+        join_code     TEXT UNIQUE,
+        problem       TEXT NOT NULL,
+        retry_problem TEXT NOT NULL,
+        skill         TEXT NOT NULL,
+        phase         TEXT NOT NULL CHECK (phase IN ('answer', 'reveal', 'retry', 'done')),
+        summary       TEXT,
+        created_at    TEXT NOT NULL,
+        finished_at   TEXT
+      );
+      CREATE INDEX warmups_class ON warmups(class_id, created_at);
+
+      -- student_key is a hash of the browser's id and the warm-up's id: the same student
+      -- has a different key in every warm-up, so no history of a student can be built.
+      CREATE TABLE warmup_students (
+        warmup_id   TEXT NOT NULL REFERENCES warmups(id) ON DELETE CASCADE,
+        student_key TEXT NOT NULL,
+        nickname    TEXT NOT NULL,
+        joined_at   TEXT NOT NULL,
+        PRIMARY KEY (warmup_id, student_key)
+      );
+      CREATE TABLE warmup_answers (
+        warmup_id   TEXT NOT NULL,
+        student_key TEXT NOT NULL,
+        round       INTEGER NOT NULL CHECK (round IN (1, 2)),
+        attempt     TEXT NOT NULL,
+        outcome     TEXT NOT NULL,
+        updated_at  TEXT NOT NULL,
+        PRIMARY KEY (warmup_id, student_key, round),
+        FOREIGN KEY (warmup_id, student_key) REFERENCES warmup_students(warmup_id, student_key) ON DELETE CASCADE
+      );
+    `,
+  },
 ];
 
 let db: Database | null = null;

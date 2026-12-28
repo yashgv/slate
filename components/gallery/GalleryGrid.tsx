@@ -97,7 +97,7 @@ export function GalleryGrid({ initial, domains }: { initial: GalleryItem[]; doma
             <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
               Make the first one: create a lesson, then share it with a public link and it appears here for everyone.
             </p>
-            <Link href={q ? "/app?q=" + encodeURIComponent(q) : "/app"} className="mt-5 inline-flex h-9 items-center rounded-md bg-brand px-4 text-sm font-semibold text-primary-foreground">
+            <Link href={q ? "/app?q=" + encodeURIComponent(q) : "/app"} className="mt-5 inline-flex h-10 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground">
               {q ? "Explain “" + q.slice(0, 40) + "”" : "Create a lesson"}
             </Link>
           </div>
@@ -142,27 +142,27 @@ export function GalleryCard({ item: i }: { item: GalleryItem }) {
         ) : (
           <Placeholder seed={i.lessonId} />
         )}
-        <span className="absolute left-2.5 top-2.5 rounded-full bg-background/80 px-2 py-0.5 text-[11px] backdrop-blur">{i.domainName}</span>
+        <span className="absolute left-2.5 top-2.5 rounded-full bg-background px-2 py-0.5 text-xs">{i.domainName}</span>
         {i.hasVideo ? (
           <span className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/60 backdrop-blur"><Play className="h-5 w-5 fill-white text-white" /></span>
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/60"><Play className="h-5 w-5 fill-white text-white" /></span>
           </span>
         ) : (
-          <span className="absolute bottom-2.5 left-2.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] text-white">Storyboard</span>
+          <span className="absolute bottom-2.5 left-2.5 rounded-md bg-black/70 px-1.5 py-0.5 text-xs text-white">Storyboard</span>
         )}
         {i.duration != null && (
-          <span className="figure absolute bottom-2.5 right-2.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] text-white">{formatTime(i.duration)}</span>
+          <span className="figure absolute bottom-2.5 right-2.5 rounded-md bg-black/70 px-1.5 py-0.5 text-xs text-white">{formatTime(i.duration)}</span>
         )}
       </Link>
       <div className="flex flex-1 flex-col p-4">
         <Link href={"/l/" + i.token} className="line-clamp-2 font-medium leading-snug hover:underline">{i.title}</Link>
         {i.insight && <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{i.insight}</p>}
         {i.remixOf && (
-          <p className="mt-1.5 text-[11px] text-muted-foreground">
+          <p className="mt-1.5 text-xs text-muted-foreground">
             Remix of <Link href={"/l/" + i.remixOf.token} className="underline-offset-2 hover:underline">{i.remixOf.title}</Link>
           </p>
         )}
-        <div className="mt-auto flex items-center gap-3 pt-3 text-[11px] text-muted-foreground">
+        <div className="mt-auto flex items-center gap-3 pt-3 text-xs text-muted-foreground">
           <span className="flex items-center gap-1"><Film className="h-3 w-3" /> {i.scenes}</span>
           <span className="flex items-center gap-1"><Eye className="h-3 w-3" /> {i.views}</span>
           <span className="flex items-center gap-1"><Shuffle className="h-3 w-3" /> {i.remixes}</span>

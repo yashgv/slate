@@ -149,7 +149,7 @@ export function StoryboardEditor({
   return (
     <div className="space-y-4">
       {canEdit && (
-        <div className="sticky top-0 z-10 -mx-1 flex items-center gap-2 bg-card/95 px-1 py-1 backdrop-blur">
+        <div className="sticky top-0 z-10 -mx-1 flex items-center gap-2 bg-card/95 px-1 py-1">
           {dirty ? (
             <>
               <Button size="sm" variant="brand" onClick={() => void save()} disabled={saving || locked}>
@@ -216,6 +216,7 @@ export function StoryboardEditor({
                   look: { glow: false, emphasis: "" },
                   derivation: [],
                   interactive: null,
+                  picture: null,
                 },
               ],
             })

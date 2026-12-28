@@ -21,6 +21,26 @@ browser ──► Next.js (web container) ────────────�
 Two containers on one small machine (`docker-compose.yml`). No microservices
 beyond the renderer, which must be separate because it executes code.
 
+## Classroom
+
+Teachers poll `/api/warmups/<id>` every 1.5 s while a round is open; students poll
+`/api/join/<code>` every 2 to 3 s and stop when their screen is off. Polling, not
+WebSockets: thirty students are about a dozen small SQLite reads a second, and it
+survives school networks that block sockets. Phase changes carry the phase the
+teacher was looking at, so a double click cannot skip one. Tables: `classes`,
+`warmups` (its `summary` outlives the answers), `warmup_students`, `warmup_answers`.
+
+## Brand
+
+- **One idea** ([Dot.tsx](../components/Dot.tsx)): a right answer is a whole dot; a mistake is the same
+  dot, cut and slipped by one step. Half a dot is unfinished, a ring is "not sure". The slipped dot is
+  also an S, so it is the [logo](../components/Logo.tsx). Shape carries the meaning; colour only repeats it.
+- **Colour** ([globals.css](../app/globals.css)): slate ink and one yellow. Yellow is a field
+  (`.field`, slate in dark) or a highlight (`.on-brand`), never text on white. Green and red mean right
+  and wrong and nothing else. `tests/brand.test.ts` checks every text pair for 4.5:1.
+- **Type**: Gabarito for headings and numbers, Atkinson Hyperlegible for reading.
+- **Not used**: gradients, glows, shadows. Squared paper appears only under maths someone writes.
+
 ## Decisions
 
 | Decision | Why | Revisit when |
@@ -44,7 +64,28 @@ model: `function | riemann | matrix | descent | sort | search`. It drives
 - validation and Math Checks (`lib/interactive.ts`, `lib/math/checks.ts`),
 - prediction questions with computed answer keys (`lib/predict.ts`).
 
-A scene a template covers compiles with no model call; others are generated,
+A scene about real things carries a `picture` instead: a kind from `PICTURE_KINDS`
+(`lib/schema.ts`) plus its numbers or facts. `lib/pictures.ts` validates it and names
+the drawing module; `renderer/picturekit.py` draws number problems, `renderer/atlas.py`
+the shapes explanations take across school subjects, `renderer/diagrams.py` cutaway
+drawings whose wording is fixed. A test compares the values both sides compute. A
+picture that cannot be drawn is removed with a warning, and the scene goes the ordinary way.
+
+Between the model's reply and the storyboard, `lib/pictures.ts` also decides what stays:
+`plainlyAsksFor` knows requests with an exact picture, `wantedKinds` reads the kind of
+picture from the request's words, `missesPicture` triggers one short question for that
+picture alone (`askForPicture` in `lib/planner.ts`), and `strengthen` puts it first and
+removes padding. These rules are narrow on purpose: a wrong match puts the wrong picture first.
+`strays` refuses a picture with fixed content (a pond, a circuit, the pile-and-spark of
+`causes`) unless the request is about it. When nothing left can be drawn (`lacksPicture`),
+`askForAnyPicture` asks once more for one or two pictures and `carries` decides whether
+they are good enough to be the lesson; if not, the storyboard goes on as it was.
+
+To add a drawing, put a 100×100 SVG in `renderer/art/` and its name in `PROP_NAMES`.
+To add a kind, add it to `PICTURE_KINDS`, `lib/pictures.ts`, a drawing module, the guide
+in `lib/prompts.ts` and `renderer/test_pictures.py`.
+
+A scene a picture or template covers compiles with no model call; others are generated,
 then sandboxed, checked and repaired (`lib/pipeline.ts`, `renderer/`).
 Rendering is asynchronous (the page polls job state), previews and final
 quality are separate, and scenes are cached by content hash in the renderer.
@@ -55,7 +96,9 @@ quality are separate, and scenes are cached by content hash in the renderer.
   identity, exact arithmetic, or agreement at sampled points, always labelled
   as which. A model may transcribe messy input; its reading is re-checked and
   marked `requires_review`.
-- **Labs and templates** compute every number they show from the spec.
+- **Labs, templates and pictures** compute every number they show from the spec.
+  Facts a model supplies for a picture (dates, amounts, what a layer or an arrow says)
+  are not checked, and Math Checks says so.
 - **Lessons** have their formulas and derivation steps checked numerically;
   prose is not checked and is not presented as verified.
 - **Explore** says when a topic has no lab or checker.
@@ -87,6 +130,10 @@ sandbox (README, "Safety model").
 ## Not built yet
 
 Said here so nothing in the product implies otherwise.
+
+- **Classroom:** photos of handwritten work (it would send students' handwriting to a
+  model provider, which needs a school's agreement first); quadratic and simultaneous
+  equations; mixed numbers and sums of three or more fractions; several teachers on one class.
 
 - A lesson-wide **Intuition / Guided / Technical / Expert** switch. Lessons
   have per-scene "explain it differently" modes and Trace has four depths.

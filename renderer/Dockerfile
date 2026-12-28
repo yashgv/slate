@@ -16,7 +16,9 @@ WORKDIR /app
 COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 
-COPY main.py sandbox.py tracebacks.py motionkit.py /app/
+COPY main.py sandbox.py tracebacks.py motionkit.py picturekit.py atlas.py diagrams.py /app/
+COPY art /app/art
+COPY fonts /app/fonts
 
 # Renders happen in a throwaway dir under /tmp; outputs live until the TTL.
 ENV OUTPUT_DIR=/tmp/slate-outputs \

@@ -4,9 +4,10 @@
  */
 import { chat, extractJson, type Message, type Part } from "./openrouter";
 import { planChain } from "./models";
-import { planSystemPrompt, planUserPrompt } from "./prompts";
+import { anyPicturePrompt, exampleLabels, picturePrompt, planSystemPrompt, planUserPrompt } from "./prompts";
+import { carries, dropRepeats, lacksPicture, missesPicture, offTopic, onlyPictures, plainlyAsksFor, strengthen, validatePicture, wantedKinds, withLead } from "./pictures";
 import { presetFor } from "./presets";
-import { PLAN_JSON_SCHEMA, parsePlan, type Plan, type RenderOptions, type Scene } from "./schema";
+import { coercePicture, PLAN_JSON_SCHEMA, parsePlan, titleFrom, UNTITLED, type Plan, type RenderOptions, type Scene } from "./schema";
 
 export type Attachment = { name: string; mime: string; data: string };
 
@@ -49,6 +50,7 @@ export async function makePlan(args: {
     { role: "user", content: parts.length === 1 ? userText : parts },
   ];
 
+  let drifted = 0;
   const result = await chat({
     purpose: "plan",
     messages,
@@ -64,19 +66,135 @@ export async function makePlan(args: {
     plugins: needsPdfParser ? [{ id: "file-parser", pdf: { engine: "pdf-text" } }] : undefined,
     accept: (text) => {
       try {
-        parsePlan(extractJson(text));
+        const plan = parsePlan(extractJson(text));
+        // With an attachment, the subject may be in the file rather than the request.
+        if (!args.attachments.length && offTopic(args.prompt, plan)) {
+          drifted++;
+          return "the storyboard is about something else (" + plan.title.slice(0, 60) + ")";
+        }
         return null;
       } catch (e: any) {
         return "not a usable storyboard: " + String(e?.message ?? e).slice(0, 120);
       }
     },
+  }).catch((e) => {
+    // Slate can draw some topics by itself, so an empty quota need not stop those lessons.
+    const own = args.attachments.length || args.signal?.aborted ? null : planWithoutModel(args.prompt);
+    if (own) return { text: JSON.stringify(own), model: "slate", attempts: [] };
+    if (!drifted) throw e;
+    throw new Error("The free models kept writing about something else, so no storyboard was made. Try saying in one sentence what the video should teach, for example \"How does the water cycle work?\".");
   });
 
-  const plan = parsePlan(extractJson(result.text));
+  const request = args.attachments.length ? "" : args.prompt;
+  let plan = strengthen(request, parsePlan(extractJson(result.text)));
+  if (missesPicture(request, plan)) {
+    const lead = await askForPicture(request, args.options, args.signal);
+    if (lead) plan = withLead(request, plan, lead);
+  }
+  if (lacksPicture(request, plan)) {
+    const drawn = await askForAnyPicture(request, args.options, args.signal);
+    if (drawn) plan = onlyPictures(request, { ...plan, insight: drawn.insight || plan.insight }, drawn.scenes);
+  }
+  plan = dropRepeats(plan);
+  if (plan.title === UNTITLED) plan.title = titleFrom(args.prompt) || plan.scenes[0].title;
   // The preset owns the colours; models drift toward low-contrast picks.
   const preset = presetFor(args.options.preset);
   plan.style = { ...plan.style, background: preset.background, palette: [...preset.palette] };
   return { plan, model: result.model, attempts: result.attempts };
+}
+
+/** A lesson on a topic Slate has its own picture for, with no model involved; null for any other request. */
+export function planWithoutModel(request: string): Plan | null {
+  const picture = plainlyAsksFor(request);
+  if (!picture) return null;
+  const title = titleFrom(request) || UNTITLED;
+  return withLead(request, parsePlan({ title, story: title, scenes: [{ id: 1, title, goal: title }] }), { picture });
+}
+
+/** For a storyboard with nothing in it that can be drawn: which one or two pictures would show this best? Never fails the lesson. */
+async function askForAnyPicture(request: string, options: RenderOptions, signal?: AbortSignal) {
+  const ask = anyPicturePrompt(request, options);
+  const read = (text: string) => {
+    const reply = extractJson(text) as Record<string, any>;
+    const scenes = (Array.isArray(reply.scenes) ? reply.scenes : [reply]).slice(0, 2).map((s: any) => ({
+      title: String(s?.title ?? "").trim(), narration: String(s?.narration ?? "").trim(), picture: coercePicture(s?.picture),
+    }));
+    return { insight: String(reply.insight ?? "").trim(), scenes: scenes.flatMap((s) => (s.picture ? [{ ...s, picture: s.picture }] : [])) };
+  };
+  try {
+    const res = await chat({
+      purpose: "picture",
+      messages: [{ role: "system", content: ask.system }, { role: "user", content: ask.user }],
+      models: planChain(),
+      temperature: 0.3,
+      maxTokens: 3000,
+      reasoning: false,
+      timeoutMs: 40_000,
+      budgetMs: 60_000,
+      signal,
+      accept: (text) => {
+        try {
+          const { scenes } = read(text);
+          if (!scenes.length) return "no picture";
+          const faults = scenes.map((s) => carries(request, s.picture));
+          return faults.some((f) => !f) ? null : faults[0];
+        } catch {
+          return "reply is not JSON";
+        }
+      },
+    });
+    const { insight, scenes } = read(res.text);
+    const good = scenes.filter((s) => !carries(request, s.picture));
+    return good.length ? { insight, scenes: good } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The picture a request calls for, asked for on its own. A small model that
+ * loses it among a whole storyboard's fields fills one picture in well. Never
+ * fails the lesson: without an answer the storyboard stays as it was.
+ */
+async function askForPicture(request: string, options: RenderOptions, signal?: AbortSignal) {
+  const kind = wantedKinds(request)[0];
+  const ask = picturePrompt(kind, request, options);
+  if (!ask) return null;
+  const read = (text: string) => {
+    const reply = extractJson(text) as Record<string, any>;
+    const picture = coercePicture({ ...(reply.picture ?? reply), kind });
+    return { title: String(reply.title ?? "").trim(), picture };
+  };
+  try {
+    const res = await chat({
+      purpose: "picture",
+      messages: [{ role: "system", content: ask.system }, { role: "user", content: ask.user }],
+      models: planChain(),
+      temperature: 0.3,
+      maxTokens: 2000,
+      reasoning: false,
+      timeoutMs: 40_000,
+      budgetMs: 60_000,
+      signal,
+      accept: (text) => {
+        try {
+          const { picture } = read(text);
+          if (!picture) return "not a picture";
+          const copied = picture.items.filter((x) => exampleLabels(kind).includes(x.label)).length;
+          if (copied > 1 && copied * 2 >= picture.items.length) return "copied the example";
+          const v = validatePicture(picture);
+          return v.ok ? null : v.reason;
+        } catch {
+          return "reply is not JSON";
+        }
+      },
+    });
+    const { title, picture } = read(res.text);
+    return picture && { title, picture };
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    return null;
+  }
 }
 
 /**
@@ -95,8 +213,8 @@ export async function redraftScene(args: {
   if (!target) throw new Error("Scene index not found.");
 
   const systemPrompt = [
-    "You are the director of a mathematics animation studio in the tradition of 3Blue1Brown.",
-    "Re-draft ONE scene of an approved storyboard so it explains its idea better: one moving image that carries the mathematics, concrete before abstract, equations coloured by the video's notation.",
+    "You are the director of a school animation studio in the tradition of 3Blue1Brown.",
+    "Re-draft ONE scene of an approved storyboard so it explains its idea better: one moving image that carries the idea, concrete before abstract, equations coloured by the video's notation.",
     "Keep the scene's place in the story (what comes before and after must still connect) and keep every formula mathematically correct: each derivation step is tested numerically.",
     "Output ONLY a single JSON object for the scene, with this shape:",
     JSON.stringify(
@@ -115,11 +233,13 @@ export async function redraftScene(args: {
         objects: [{ id: "python_id", type: "Axes", content: "function and domain, LaTeX, or precise spec", color: "#hex", position: "LEFT" }],
         frames: [{ t: 0, action: "Trace", targets: ["python_id"], duration: 2, detail: "what moves, where to, and what it shows" }],
         look: { glow: false, emphasis: "" },
+        picture: target.picture,
         interactive: "null, or {kind: 'function'|'riemann'|'matrix', expr: 'a*x^2', params: [{name, label, min, max, step, value}], x: [xmin, xmax], y: null, point: '', tangent: false, secant: '', bounds: null, n: '', matrix: null, prompt: 'what to try'}",
       },
       null,
       2,
     ),
+    "picture: null, or keep the scene's picture and change its values to follow the direction. A picture replaces equations, objects, frames and derivation: leave those [].",
     "No markdown fences, no explanation. JSON only.",
   ].join("\n");
 

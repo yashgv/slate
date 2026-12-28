@@ -23,7 +23,7 @@ const TONE: Record<LessonStatus, string> = {
 export function StatusPill({ status, className }: { status: LessonStatus; className?: string }) {
   const busy = status === "planning" || status === "rendering" || status === "draft";
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium", TONE[status], className)}>
+    <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium", TONE[status], className)}>
       {busy && <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />}
       {LABEL[status]}
     </span>

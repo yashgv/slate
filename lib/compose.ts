@@ -40,7 +40,9 @@ export function codeContext(plan: Plan, options: RenderOptions): string {
 }
 
 export function sceneSpecHash(scene: Scene): string {
-  return hashOf("scene", scene);
+  // Scenes saved before pictures existed have no field; null must hash the same, or every old lesson looks edited.
+  const { picture, ...rest } = scene;
+  return hashOf("scene", picture ? scene : rest);
 }
 
 /** Identity of a whole verified file: the context plus every scene, in order. */

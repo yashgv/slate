@@ -61,7 +61,7 @@ export default function ProgressPage() {
                   <li key={r.skill + r.action} className="flex flex-wrap items-start gap-3 text-sm">
                     <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                     <span className="min-w-0 flex-1"><span className="font-medium">{r.title}.</span> <span className="text-muted-foreground">{r.why}</span></span>
-                    {r.traceId && <Link href={"/trace/" + r.traceId + "#practice-h"} className="inline-flex items-center gap-1 text-primary hover:underline">Practise <ArrowRight className="h-3.5 w-3.5" /></Link>}
+                    {r.traceId && <Link href={"/trace/" + r.traceId + "#practice-h"} className="inline-flex items-center gap-1 text-primary underline decoration-brand decoration-2 underline-offset-4 hover:decoration-current">Practise <ArrowRight className="h-3.5 w-3.5" /></Link>}
                   </li>
                 ))}
               </ul>

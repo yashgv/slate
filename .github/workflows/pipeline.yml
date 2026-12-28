@@ -91,7 +91,7 @@ jobs:
       - name: Renderer unit tests (inside the renderer image)
         run: |
           docker run --rm -v "$PWD/renderer:/src:ro" -w /tmp --entrypoint sh slate-renderer:ci \
-            -c 'cp -r /src /tmp/r && cd /tmp/r && python -m unittest -v test_tracebacks test_cache'
+            -c 'cp -r /src /tmp/r && cd /tmp/r && python -m unittest -v test_tracebacks test_cache test_pictures'
 
       - uses: actions/setup-node@v4
         with:

@@ -17,8 +17,10 @@ function rendererHeaders(): Record<string, string> {
  * 4 = per-scene segments in the finished job, cancellation, a bounded queue.
  * 5 = check mode predicts render time (too-heavy scenes fail fast), readable tracebacks.
  * 6 = shared TeX cache, cached check results, per-scene stats, scene time_scale.
+ * 7 = picturekit: SVG art and picture scenes.
+ * 8 = atlas and diagrams: pictures for every subject.
  */
-const RENDERER_API = 6;
+const RENDERER_API = 8;
 
 class RendererOutdatedError extends Error {}
 

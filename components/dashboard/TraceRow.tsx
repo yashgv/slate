@@ -26,7 +26,7 @@ export function TraceRow({ t }: { t: TraceSummary }) {
       <Link href={"/trace/" + t.id} className="block rounded-2xl border border-border bg-card/50 p-4 transition-colors hover:border-border hover:bg-card">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 overflow-hidden"><Tex className="text-[15px]">{t.headline}</Tex></div>
-          <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[11px]", cls)}>{label}</span>
+          <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-xs", cls)}>{label}</span>
         </div>
         <p className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
           {t.objective && <span>{t.objective.title}</span>}

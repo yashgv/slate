@@ -137,7 +137,7 @@ export function Composer({ initialPrompt = "", heading = true }: { initialPrompt
           maxLength={4000}
           rows={3}
           placeholder="e.g. Why does a learning rate that is too large make training diverge?"
-          className="block min-h-[112px] w-full resize-none rounded-t-2xl bg-transparent px-5 pb-2 pt-4 text-[16px] leading-relaxed outline-none placeholder:text-muted-foreground/60"
+          className="block min-h-[112px] w-full resize-none rounded-t-2xl bg-transparent px-5 pb-2 pt-4 text-[16px] leading-relaxed outline-none placeholder:text-muted-foreground"
           onKeyDown={(e) => {
             if ((e.metaKey || e.ctrlKey) && e.key === "Enter") void create();
           }}
@@ -181,9 +181,9 @@ export function Composer({ initialPrompt = "", heading = true }: { initialPrompt
               e.target.value = "";
             }}
           />
-          <span className="hidden text-[11px] text-muted-foreground/60 sm:inline">photo, PDF or notes</span>
+          <span className="hidden text-xs text-muted-foreground sm:inline">photo, PDF or notes</span>
           <div className="ml-auto flex items-center gap-3">
-            <span className="hidden text-[11px] text-muted-foreground/60 md:inline">
+            <span className="hidden text-xs text-muted-foreground md:inline">
               <kbd className="font-mono">Ctrl</kbd>+<kbd className="font-mono">Enter</kbd>
             </span>
             <Button variant="brand" onClick={() => void create()} disabled={!canCreate} className="min-w-[9.5rem]">
@@ -211,7 +211,7 @@ export function Composer({ initialPrompt = "", heading = true }: { initialPrompt
       )}
 
       <fieldset className="mt-6">
-        <legend className="mb-2 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Explain it</legend>
+        <legend className="mb-2 text-xs font-medium text-muted-foreground">Explain it</legend>
         <div role="radiogroup" aria-label="Explanation style" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {APPROACHES.map((a) => {
             const active = options.approach === a;
@@ -227,10 +227,10 @@ export function Composer({ initialPrompt = "", heading = true }: { initialPrompt
                   active ? "border-primary/60 bg-primary/[0.07]" : "border-border bg-card/50 hover:border-foreground/20",
                 )}
               >
-                <span className={cn("block text-[13px] font-medium", active ? "text-foreground" : "text-foreground/85")}>
+                <span className={cn("block text-sm font-medium", active ? "text-foreground" : "text-foreground/85")}>
                   {APPROACH_BRIEF[a].label}
                 </span>
-                <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">{APPROACH_BRIEF[a].hint}</span>
+                <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{APPROACH_BRIEF[a].hint}</span>
               </button>
             );
           })}
@@ -289,7 +289,7 @@ export function Composer({ initialPrompt = "", heading = true }: { initialPrompt
                       <line x1="14" y1="24" x2="46" y2="8" stroke={p.palette[1]} strokeWidth="1" />
                       <circle cx="31" cy="15.5" r="2" fill={p.palette[2]} />
                     </svg>
-                    <span className={cn("block px-2 py-1 text-[11px]", active ? "text-foreground" : "text-muted-foreground")}>{p.label}</span>
+                    <span className={cn("block px-2 py-1 text-xs", active ? "text-foreground" : "text-muted-foreground")}>{p.label}</span>
                   </button>
                 );
               })}
@@ -354,7 +354,7 @@ export function Composer({ initialPrompt = "", heading = true }: { initialPrompt
 
       {!prompt.trim() && attachments.length === 0 && (
         <div className="mt-8">
-          <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Or start from</p>
+          <p className="mb-2 text-xs font-medium text-muted-foreground">Or start from</p>
           <ul className="flex flex-wrap gap-2">
             {EXAMPLES.map((ex) => (
               <li key={ex.label}>

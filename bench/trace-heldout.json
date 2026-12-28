@@ -1,5 +1,5 @@
 {
-  "about": "Held-out Trace cases, written after the engine was tuned on trace-cases.json and run once before any change. Labels give the true misconception even where the catalogue has no entry for it (then the honest engine output is misconception: null, which counts as a recall miss, not an error).",
+  "about": "Held-out Trace cases, written after the engine was tuned on trace-cases.json and run once before any change. Labels give the true misconception even where the catalogue has no entry for it (then the honest engine output is misconception: null, which counts as a recall miss, not an error). h-fac-signs relabelled when the catalogue gained factor-signs.",
   "cases": [
     { "id": "h-exp-6", "problem": "Expand (x+6)^2", "attempt": "x^2 + 36", "status": "error", "firstError": 0, "misconception": "missing-cross-term" },
     { "id": "h-exp-2x-3-ok", "problem": "Expand (2x-3)^2", "attempt": "4x^2 - 12x + 9", "status": "correct" },
@@ -9,7 +9,7 @@
     { "id": "h-exp-foil", "problem": "Expand (x+2)(x-3)", "attempt": "x^2 - 6", "status": "error", "firstError": 0, "misconception": "first-and-last-only" },
     { "id": "h-exp-coef-ok", "problem": "Expand 3(x+2)^2", "attempt": "3x^2 + 12x + 12", "status": "correct" },
     { "id": "h-fac-ok", "problem": "Factor x^2 - x - 6", "attempt": "(x-3)(x+2)", "status": "correct" },
-    { "id": "h-fac-signs", "problem": "Factor x^2 - x - 6", "attempt": "(x+3)(x-2)", "status": "error", "firstError": 0, "misconception": null },
+    { "id": "h-fac-signs", "problem": "Factor x^2 - x - 6", "attempt": "(x+3)(x-2)", "status": "error", "firstError": 0, "misconception": "factor-signs" },
     { "id": "h-fac-lead", "problem": "Factor 2x^2 + 7x + 3", "attempt": "(2x+1)(x+3)", "status": "correct" },
     { "id": "h-sub-neg", "problem": "Evaluate 2x^2 + 3 when x = -1", "attempt": "-2 + 3\n1", "status": "error", "firstError": 0, "misconception": "negative-power-sign" },
     { "id": "h-sub-cube", "problem": "Evaluate x^3 when x = 2", "attempt": "6", "status": "error", "firstError": 0, "misconception": "power-as-multiplication" },

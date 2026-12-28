@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Atkinson_Hyperlegible_Mono, Atkinson_Hyperlegible_Next, Gabarito } from "next/font/google";
 import "katex/dist/katex.min.css";
 import "./globals.css";
 import { BRAND } from "@/lib/brand";
 import { THEME_SCRIPT } from "@/lib/theme";
 
-const sans = Geist({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
-const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
+// Atkinson Hyperlegible keeps 1, l and I apart from the back of a classroom. Gabarito, Portuguese for "answer key", does the talking.
+const sans = Atkinson_Hyperlegible_Next({ subsets: ["latin"], variable: "--font-sans", display: "swap", adjustFontFallback: false });
+const mono = Atkinson_Hyperlegible_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap", adjustFontFallback: false });
+const display = Gabarito({ subsets: ["latin"], variable: "--font-display", display: "swap", adjustFontFallback: false });
 
 export const metadata: Metadata = {
   // Absolute URLs for share images and canonicals: set SITE_URL in production.
@@ -15,15 +17,15 @@ export const metadata: Metadata = {
   title: { default: "Slate", template: "%s · Slate" },
   description: BRAND.promise,
   applicationName: "Slate",
-  keywords: ["visual explanations", "Manim", "interactive simulations", "maths", "algorithms", "machine learning", "learn", "explainer video"],
+  keywords: ["maths warm-up", "formative assessment", "misconceptions", "maths teachers", "starter activity", "algebra", "visual explanations", "interactive simulations"],
   openGraph: { type: "website", siteName: "Slate", title: "Slate · " + BRAND.tagline, description: BRAND.short },
   twitter: { card: "summary_large_image", title: "Slate · " + BRAND.tagline, description: BRAND.short },
 };
 
 export const viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F7F8FC" },
-    { media: "(prefers-color-scheme: dark)", color: "#0E1322" },
+    { media: "(prefers-color-scheme: light)", color: "#FFCB1F" },
+    { media: "(prefers-color-scheme: dark)", color: "#0E1F20" },
   ],
 };
 
@@ -32,7 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     // The theme script sets the class before first paint; React would otherwise warn about it.
-    <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${sans.variable} ${mono.variable} ${display.variable}`} suppressHydrationWarning>
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>

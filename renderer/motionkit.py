@@ -10,31 +10,39 @@ on a grid, complex maps, the unit circle, surfaces and solids in 3D, step-by-ste
 derivations). Every helper computes from the actual function, so a drawing can
 never disagree with its formula.
 
-Only manim / numpy / math are imported (plus re, and json / os / sys used solely
-to write the layout audit report), and `__all__` pins what a star import
+Only manim (with manimpango and svgelements, which it brings), numpy and math are
+imported, plus re, and json / os / sys / tempfile / ElementTree used solely to load
+the bundled art and fonts and to write the layout audit report, and `__all__` pins what a star import
 exposes, so the sandbox's guarantees for the generated script are unchanged.
 """
 
 from __future__ import annotations
 
 import functools
+import hashlib
 import inspect
 import json
 import math
 import os
 import re
 import sys
+import tempfile
 import time
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from xml.sax.saxutils import escape as xml_escape
 
+import manimpango
 import numpy as np
+import svgelements as se
 from manim import (
-    BOLD, DEGREES, DOWN, LEFT, ORIGIN, RIGHT, UL, UP, UR,
-    Angle, ApplyComplexFunction, ApplyMatrix, Arc, Arrow, Arrow3D, Axes, Brace, Circle, ComplexPlane,
+    BOLD, DEGREES, DOWN, LEFT, ORIGIN, PI, RIGHT, UL, UP, UR,
+    Angle, AnnularSector, ApplyComplexFunction, ApplyMatrix, Arc, Arrow, Arrow3D, Axes, Brace, Circle, ComplexPlane,
     Create, DashedLine, DashedVMobject, DecimalNumber, Dot, Dot3D, FadeIn, FadeOut, GrowArrow,
     GrowFromCenter, GrowFromEdge, Integer, LaggedStart,
     Line, ManimColor, MarkupText, MathTex, Mobject, MovingCameraScene, NumberLine, NumberPlane,
     Paragraph, ParametricFunction, Polygon, Polyhedron, Rectangle, ReplacementTransform, Restore,
-    RightAngle, RoundedRectangle, ShowPassingFlash, Sphere, Square, Surface, SurroundingRectangle,
+    RightAngle, RoundedRectangle, ShowPassingFlash, Sphere, Square, Surface, SurroundingRectangle, SVGMobject,
     Tex, Text, ThreeDAxes, ThreeDScene, Transform, TransformMatchingShapes, TransformMatchingTex,
     ValueTracker, VGroup, VMobject, Write, always_redraw, config, interpolate_color, rate_functions,
 )
@@ -44,7 +52,7 @@ __all__ = [
     "THEME", "set_theme", "accent",
     "StudioScene", "Studio3DScene",
     "tex", "glow", "GlowDot", "pill", "tag",
-    "pop_in", "rise_in", "live_number", "live_value",
+    "pop_in", "rise_in", "live_number", "live_value", "prop", "PROPS", "heading", "centre_lines",
     # maths, 2D
     "slope", "plane_axes", "plot_in", "tangent_line", "live_tangent", "secant_line", "riemann",
     "area_under", "live_plot", "label_at", "brace_label", "angle_mark", "right_angle",
@@ -68,6 +76,7 @@ class _Theme:
     ink = "#eceef6"
     muted = "#8a90a6"
     light = False
+    flat = False   # Slate's own look: one flat colour, no centre light, no vignette
 
 
 THEME = _Theme()
@@ -86,6 +95,7 @@ def set_theme(background: str | None = None, palette: list[str] | None = None,
     if palette:
         THEME.palette = list(palette)
     THEME.light = _luma(THEME.background) > 0.55
+    THEME.flat = THEME.background.lower() == "#152c2e"
     THEME.ink = ink or ("#16161d" if THEME.light else "#eceef6")
     THEME.muted = interpolate_color(
         ManimColor(THEME.ink), ManimColor(THEME.background), 0.45
@@ -95,6 +105,120 @@ def set_theme(background: str | None = None, palette: list[str] | None = None,
         for cls in (Text, MarkupText, MathTex, Tex, DecimalNumber, Integer, Line,
                     Arrow, Dot, Circle, Square, Rectangle, Polygon, NumberLine):
             cls.set_default(color=THEME.ink)
+
+
+# ---------------------------------------------------------------------------
+# Bundled art and type
+# ---------------------------------------------------------------------------
+# The renderer runs scripts next to a copy of this file and points SLATE_KIT_DIR
+# at the originals; anywhere else the art and fonts sit beside this file.
+
+_KIT = Path(os.environ.get("SLATE_KIT_DIR") or Path(__file__).resolve().parent)
+
+
+
+def _windows_fontconfig():
+    """On Windows, a font added through the system makes every later label rescan
+    all installed fonts (1.7 s each, against 0.1 s). Fontconfig, which Linux uses
+    anyway, does not. It has no configuration there, so it gets a small one."""
+    home = Path(tempfile.gettempdir()) / "slate-fontconfig"
+    home.mkdir(exist_ok=True)
+    text = ('<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig>'
+            f"<dir>{xml_escape((_KIT / 'fonts').as_posix())}</dir><dir>WINDOWSFONTDIR</dir>"
+            f"<cachedir>{xml_escape(home.as_posix())}</cachedir></fontconfig>\n")
+    conf = home / f"{hashlib.sha1(text.encode()).hexdigest()[:12]}.conf"
+    if not conf.exists():
+        part = conf.with_suffix(f".{os.getpid()}")
+        part.write_text(text, encoding="utf-8")
+        os.replace(part, conf)
+    os.environ["FONTCONFIG_FILE"] = str(conf)
+    os.environ["PANGOCAIRO_BACKEND"] = "fc"
+
+
+_register = manimpango.register_font
+if sys.platform == "win32" and "PANGOCAIRO_BACKEND" not in os.environ:
+    try:
+        _windows_fontconfig()
+        _register = manimpango.fc_register_font
+    except OSError:
+        pass   # slower, but the same picture
+
+for _font in sorted((_KIT / "fonts").glob("*.ttf")):
+    try:
+        _register(str(_font))
+    except Exception:  # noqa: BLE001 -- the system font is a fine fallback
+        pass
+# One family, two weights: Pango picks the nearer of the two files (500 and 800).
+_BODY = {"font": "Gabarito"} if any(f.startswith("Gabarito") for f in manimpango.list_fonts()) else {}
+_HEAD = {**_BODY, "weight": BOLD}
+if _BODY:
+    Text.set_default(**_BODY)
+    MarkupText.set_default(**_BODY)
+
+# Pango wraps text at the pixel width of the video, so a caption that fits in HD
+# broke onto a second line, over the next one, in a preview. Lines are broken by
+# _wrap() and nowhere else.
+_orig_text2svg = Text._text2svg
+
+
+def _unwrapped_text2svg(self, *args, **kwargs):
+    width = config["pixel_width"]
+    config["pixel_width"] = 20_000
+    try:
+        return _orig_text2svg(self, *args, **kwargs)
+    finally:
+        config["pixel_width"] = width
+
+
+Text._text2svg = _unwrapped_text2svg
+
+PROPS = tuple(sorted(f.stem for f in (_KIT / "art").glob("*.svg")))
+
+
+class _Art(SVGMobject):
+    """Manim parses a drawing through a temporary copy written beside it. Two
+    scenes rendering at once then delete each other's copy, and a read-only art
+    folder fails outright, so the copy goes to a private temporary folder."""
+
+    def generate_mobject(self):
+        source = self.get_file_path()
+        with tempfile.TemporaryDirectory(prefix="slate-art-") as d:
+            copy = Path(d) / source.name
+            self.modify_xml_tree(ET.parse(source)).write(copy)
+            svg = se.SVG.parse(str(copy))
+        mobjects, self.id_to_vgroup_dict = self.get_mobjects_from(svg)
+        self.add(*mobjects)
+        self.flip(RIGHT)
+        return self
+
+
+def prop(name: str, height: float = 1.0, width: float | None = None) -> SVGMobject:
+    """A drawing from Slate's own art (renderer/art), by name: prop("rocket", 1.5).
+    Only these files can be loaded, never a path. An unknown name gives the
+    question mark, so a wrong guess never costs the scene."""
+    key = str(name or "").strip().lower()
+    mob = _Art(str(_KIT / "art" / f"{key if key in PROPS else 'question'}.svg"))
+    mob.scale_to_fit_height(height)
+    if width is not None and mob.width > width:
+        mob.scale_to_fit_width(width)
+    return mob
+
+
+def centre_lines(mob: Text) -> Text:
+    """Centre each line of a wrapped Text (Manim sets every line flush left)."""
+    lines = [len("".join(line.split())) for line in str(mob.original_text).split("\n")]
+    if len(lines) > 1 and sum(lines) == len(mob.submobjects):
+        middle, k = mob.get_center()[0], 0
+        for n in lines:
+            line = VGroup(*mob.submobjects[k:k + n])
+            line.shift(RIGHT * (middle - line.get_center()[0]))
+            k += n
+    return mob
+
+
+def heading(text: str, font_size: int = 40, color=None) -> Text:
+    """A line in the heading face."""
+    return Text(_as_text(text), font_size=font_size, color=color or THEME.ink, **_HEAD)
 
 
 # ---------------------------------------------------------------------------
@@ -325,7 +449,7 @@ def _safe_mathtex_init(self, *tex_strings, **kwargs):
     except Exception as e:  # noqa: BLE001 -- LaTeX compile error, bad colour-map split
         first = e
     kw = {k: v for k, v in kwargs.items() if k not in ("tex_to_color_map", "substrings_to_isolate")}
-    joined = " ".join(_as_text(s) for s in tex_strings)
+    joined = " ".join(_source(s) for s in tex_strings)
     for attempt in (joined, _soften(joined), _plain(joined)):
         try:
             _orig_mathtex_init(self, attempt, **kw)
@@ -354,6 +478,10 @@ def accent(i: int = 0) -> str:
 def _paint(camera) -> np.ndarray:
     h, w = camera.pixel_height, camera.pixel_width
     bg = np.array(ManimColor(camera.background_color).to_rgb())
+    if THEME.flat:
+        out = np.full((h, w, camera.n_channels), 255, dtype=camera.pixel_array_dtype)
+        out[..., :3] = np.round(bg * 255).astype(camera.pixel_array_dtype)
+        return out
     tint = np.array(ManimColor(accent(0)).to_rgb())
     lift = np.ones(3) if not THEME.light else np.array([1.0, 0.99, 0.96])
 
@@ -423,7 +551,7 @@ def tex(*parts, colors: dict | None = None, **kwargs) -> MathTex:
         elif isinstance(p, (list, tuple)):
             strs.extend(str(s) for s in p)
         elif p is not None:
-            strs.append(_as_text(p))
+            strs.append(_source(p))
     colors = colors or kwargs.pop("tex_to_color_map", None)
     if not strs:
         strs = [" "]
@@ -466,7 +594,7 @@ class GlowDot(VGroup):
         self.move_to(point)
 
 
-def _as_text(value) -> str:
+def _source(value) -> str:
     """Models pass Text(...) or MathTex(...) where a string is expected; take
     the words out instead of crashing deep inside a helper."""
     if isinstance(value, str):
@@ -478,10 +606,18 @@ def _as_text(value) -> str:
     return str(value)
 
 
+def _as_text(value) -> str:
+    """The same, for words that are not LaTeX: a power written x^2 gets a raised digit."""
+    return re.sub(r"\^(?:\{(\d+)\}|(\d+))", lambda m: (m[1] or m[2]).translate(_POWERS), _source(value))
+
+
+_POWERS = str.maketrans("0123456789", "\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079")
+
+
 def pill(text: str, color=None, font_size: int = 24) -> VGroup:
     """A rounded tag: coloured outline, tinted fill, text inside."""
     color = color or accent(0)
-    label = Text(_as_text(text), font_size=font_size, color=color, weight=BOLD)
+    label = Text(_as_text(text), font_size=font_size, color=color, **_HEAD)
     box = RoundedRectangle(
         width=label.width + 0.45, height=label.height + 0.28, corner_radius=0.16,
         stroke_color=color, stroke_width=2,
@@ -947,17 +1083,25 @@ def point3d(axes, coords, color=None, radius: float = 0.08) -> Dot3D:
     return Dot3D(axes.c2p(*coords), radius=radius, color=color or accent(1))
 
 
-def _wrap(text: str, max_chars: int) -> str:
-    lines, cur = [], ""
-    for word in text.split():
-        if cur and len(cur) + 1 + len(word) > max_chars:
-            lines.append(cur)
-            cur = word
-        else:
-            cur = (cur + " " + word).strip()
-    if cur:
-        lines.append(cur)
-    return "\n".join(lines[:3])
+def _wrap(text: str, max_chars: int, max_lines: int = 3) -> str:
+    """Break into as few lines as fit, evened out so no line is left with one word."""
+    def broken(limit: int) -> list[str]:
+        lines, cur = [], ""
+        for word in text.split():
+            if cur and len(cur) + 1 + len(word) > limit:
+                lines.append(cur)
+                cur = word
+            else:
+                cur = (cur + " " + word).strip()
+        return lines + [cur] if cur else lines
+
+    lines = broken(max_chars)
+    if 1 < len(lines) <= max_lines:
+        limit = max_chars
+        while limit > 8 and len(broken(limit - 1)) == len(lines):
+            limit -= 1
+        lines = broken(limit)
+    return "\n".join(lines[:max_lines])
 
 
 # ---------------------------------------------------------------------------
@@ -1167,6 +1311,12 @@ class _StudioMixin:
                     self._note("chrome", mob, line,
                                f"{_describe(mob)} runs into the {which}; keep content "
                                + ("above y = -2.5" if which == "caption" else "clear of the top-left corner"))
+                # One label under the caption is lost even when the group it belongs to is mostly clear.
+                for u in units:
+                    if u is not mob and _overlap(_box(u), _box(c)) > 0.35:
+                        self._note("chrome", u, line,
+                                   f"{_describe(u)} is hidden by the {'caption' if c is self._caption else 'header'}; "
+                                   "move it clear")
 
         for i, a in enumerate(texts):
             for b in texts[i + 1:]:
@@ -1256,16 +1406,18 @@ class _StudioMixin:
         becomes the persistent section header, so the scene flows on without a cut."""
         title = _as_text(title)
         subtitle = _as_text(subtitle) if subtitle is not None else None
-        big = Text(title, font_size=64 if _frame_w() > 9 else 46, weight=BOLD,
-                   color=THEME.ink)
+        wide = _frame_w() > 9
+        big = Text(_wrap(title, 24 if wide else 16, 4), line_spacing=0.8, font_size=64 if _frame_w() > 9 else 46, color=THEME.ink, **_HEAD)
+        centre_lines(big)
         self.fit(big, margin=0.9)
         rule = Line(LEFT, RIGHT, stroke_width=5).set_width(min(big.width * 0.8, _frame_w() * 0.6))
-        rule.set_color([accent(0), accent(1)])
+        rule.set_color(accent(0) if THEME.flat else [accent(0), accent(1)])
         rule.next_to(big, DOWN, buff=0.32)
         group = VGroup(big, rule)
         sub = None
         if subtitle:
-            sub = Text(subtitle, font_size=30 if _frame_w() > 9 else 24, color=THEME.muted)
+            sub = Text(_wrap(subtitle, 52 if wide else 30), line_spacing=0.9, font_size=30 if wide else 24, color=THEME.muted)
+            centre_lines(sub)
             self.fit(sub, margin=0.9)
             sub.next_to(rule, DOWN, buff=0.32)
             group.add(sub)
@@ -1292,7 +1444,7 @@ class _StudioMixin:
         """Small persistent section title top-left with an accent bar. Calling it
         again morphs the old header into the new one."""
         color = color or accent(0)
-        label = Text(_as_text(text), font_size=30 if _frame_w() > 9 else 24, weight=BOLD, color=THEME.ink)
+        label = Text(_as_text(text), font_size=30 if _frame_w() > 9 else 24, color=THEME.ink, **_HEAD)
         if label.width > _frame_w() * 0.7:
             label.scale_to_fit_width(_frame_w() * 0.7)
         bar = RoundedRectangle(width=0.09, height=label.height * 1.35, corner_radius=0.04,
@@ -1319,8 +1471,9 @@ class _StudioMixin:
         """Lower-third subtitle. A new caption cross-fades over the old one.
         Keep main content above y = -2.6 so captions never overlap it."""
         wide = _frame_w() > 9
-        body = Text(_wrap(_as_text(text), 58 if wide else 30), font_size=26 if wide else 22,
+        body = Text(_wrap(_as_text(text), 58 if wide else 34), font_size=27,
                     color=THEME.ink, line_spacing=0.9)
+        centre_lines(body)
         if body.width > _frame_w() * 0.86:
             body.scale_to_fit_width(_frame_w() * 0.86)
         plate = RoundedRectangle(width=body.width + 0.6, height=body.height + 0.34,
@@ -1585,8 +1738,14 @@ class _StudioMixin:
         self.clear_stage(keep_header=False)
         takeaway = _as_text(takeaway)
         subtitle = _as_text(subtitle) if subtitle is not None else None
-        line = Text(takeaway, font_size=48 if _frame_w() > 9 else 34, weight=BOLD, color=THEME.ink)
+        wide = _frame_w() > 9
+        line = Text(_wrap(takeaway, 34 if wide else 20, 7), line_spacing=0.85, font_size=48 if wide else 34,
+                    color=THEME.ink, **_HEAD)
+        centre_lines(line)
         self.fit(line, margin=1.1)
+        if THEME.flat:
+            self._heal(line, subtitle, hold)
+            return
         box = SurroundingRectangle(line, buff=0.4, corner_radius=0.2, stroke_width=3)
         box.set_stroke([accent(0), accent(1)])
         card = VGroup(glow(box, color=accent(0), strength=0.7), line)
@@ -1598,6 +1757,28 @@ class _StudioMixin:
         self.play(pop_in(line), Create(box), run_time=1.0)
         self.play(FadeIn(card[0][0]), *([rise_in(card[2])] if subtitle else []), run_time=0.6)
         self.sweep(box, color=accent(1))
+        self.wait(hold)
+
+
+    def _heal(self, line, subtitle, hold):
+        """Slate's own end card: the slipped dot of the logo slides back into a
+        whole one, and the line to remember lands under it."""
+        left = AnnularSector(inner_radius=0, outer_radius=0.5, angle=PI, start_angle=PI / 2)
+        right = AnnularSector(inner_radius=0, outer_radius=0.5, angle=PI, start_angle=-PI / 2)
+        halves = VGroup(left, right).set_fill(accent(0), 1).set_stroke(width=0)
+        dot = halves.copy()
+        card = VGroup(dot, line).arrange(DOWN, buff=0.55)
+        if subtitle:
+            card.add(Text(_wrap(subtitle, 52), font_size=26, color=THEME.muted).next_to(line, DOWN, buff=0.4))
+        card.move_to(ORIGIN)
+        halves.move_to(dot)
+        halves[0].shift(UP * 0.25)
+        halves[1].shift(DOWN * 0.25)
+        self._pin(halves, line, *card[2:])
+        self.play(FadeIn(halves, scale=0.6), run_time=0.5)
+        self.play(halves[0].animate.shift(DOWN * 0.25), halves[1].animate.shift(UP * 0.25), run_time=0.6,
+                  rate_func=rate_functions.ease_in_out_cubic)
+        self.play(rise_in(line), *[rise_in(m) for m in card[2:]], run_time=0.7)
         self.wait(hold)
 
 

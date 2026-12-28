@@ -1,13 +1,14 @@
 # Slate
 
-**Make the invisible understandable.** Slate turns complex ideas into visual
-explanations you can watch, experiments you can change, and reasoning you can
-check, then makes sure you can do it on your own. Mathematics is its strongest
-area; computer science, AI and physics have working labs and templates, and
-anything else is explained with its claims marked unverified.
+**Know what your class is thinking before you start teaching.** Slate is a
+five-minute maths warm-up: students answer on their phones, Slate groups the
+class by the mistake behind each answer, the teacher shows why it happens,
+everyone tries again, and the next warm-up is chosen from what is still wrong.
+Around it are tools for one learner: a step checker, labs and animated lessons.
 
 | Experience | Route | What it is |
 |---|---|---|
+| **Classroom** | `/app/teach` | The daily warm-up (below). Board at `/board/<id>`, students at `/join/<code>`, a sample class at `/demo`. |
 | **Explore** | `/app` | One input for any request. A deterministic classifier ([lib/domains.ts](lib/domains.ts)) reads the domain, concept and teaching approach, offers a matching lab or Trace, and states the scope plainly. |
 | **Trace** | `/app/trace` | The deterministic reasoning checker (below). Unchanged in authority: no model decides correctness. |
 | **Motion** | `/lesson/[id]` | Manim lessons from a typed, versioned storyboard; trusted templates first, sandboxed generated code otherwise. |
@@ -18,6 +19,27 @@ anything else is explained with its claims marked unverified.
 Architecture decisions, the data model and what is not built yet:
 [docs/architecture.md](docs/architecture.md). Running, backups and restore:
 [docs/operations.md](docs/operations.md).
+
+## Classroom
+
+```
+warm-up (suggested or your own) ─▶ students join with a code, nickname only
+   ─▶ answers checked by Trace, hidden ─▶ REVEAL: grouped by mistake, counts only
+   ─▶ the mistake up close: a question, why, the picture ─▶ RETRY: same idea, new numbers
+   ─▶ what changed ─▶ the next warm-up, with its reason
+```
+
+- **No model call, no render.** Everything rests on the Trace engine.
+- [lib/class/model.ts](lib/class/model.ts) is pure: grouping, before and after, the
+  suggestion. The live board and the demo use the same functions and the same screen.
+- **What may be projected.** Counts and maths in the problem's own letters. Never names;
+  an answer using other letters is counted under "Needs your review" and not shown.
+- **The next warm-up** ([suggestNext](lib/class/model.ts)): a mistake still there after the
+  last retry; else the same idea asked cold, if only the retry went well; else one from a few warm-ups ago; else the next topic if at least 80% were
+  right; else the same topic. It always says which numbers it used.
+- **Students** are a hash that differs per warm-up. Nicknames and answers are deleted after
+  30 days ([lib/class/store.ts](lib/class/store.ts) `purge`, run when a class is opened or a warm-up starts).
+- **Is it a daily habit?** `/api/metrics` reports `classroom.teachersThreePlusThisWeek`.
 
 ## Slate Trace
 
@@ -36,11 +58,13 @@ demo, the server and the share page.
 
 | Checks today | How |
 |---|---|
+| Linear equations in one unknown | exact fractions: a step is right when it has the same solution ([lib/trace/exact.ts](lib/trace/exact.ts)) |
+| Fractions: one +, −, × or ÷ | exact fractions, lowest terms required |
 | Expanding, factoring | exact: polynomials compared term by term |
 | Simplifying | exact for polynomials; sampled at many points otherwise |
 | Substituting values | exact arithmetic (and the bracket-less negative in a power) |
 | Derivatives: power, product, chain rules | symbolic derivative, compared at many points |
-| Not yet: integration, solving, limits, proofs, linear algebra | said plainly; offered as an animated lesson instead |
+| Not yet: integration, quadratic and simultaneous equations, limits, proofs, linear algebra | said plainly; offered as an animated lesson instead |
 
 **Math Evidence Ledger.** Every step records what it was compared with, the
 claim, the method, a status and its strength
@@ -262,12 +286,33 @@ unchanged inputs are reused instead of regenerated:
 | Rendered clip | scene code, toolkit, resolution | renderer cache |
 | Compiled formula | the LaTeX itself | renderer cache (`tex/`) |
 
+- **Picture scenes.** For most school topics the storyboard names a picture and
+  fills in its numbers or facts; Slate draws it. No model writes code for these scenes.
+  [lib/pictures.ts](lib/pictures.ts) decides whether it can be drawn honestly, and
+  the renderer has three sets:
+  [picturekit.py](renderer/picturekit.py) (balance, journey, throw, tank, cubes, tiles,
+  fractions, flow), [atlas.py](renderer/atlas.py) (timeline, chart, layers, comparison,
+  scale, pyramid, causes, number line, mean, triangle, percent, place value, binary,
+  search, cipher, loop, circuit, forces, wave, day and night, particles) and
+  [diagrams.py](renderer/diagrams.py) (plant cell, volcano, river, heart, leaf, Earth,
+  atom, Moon phases, atmosphere, pond food chain, computer, supply and demand, story).
+  What is checked: every number a picture works out, and the fixed wording of the
+  diagrams. What is not: the dates, amounts and sentences a model supplies for a
+  timeline, chart, layers, comparison, scale, pyramid, causes or flow. Math Checks says
+  so on each one, and a teacher should read them before using the video.
+- **Choosing the picture.** The words of a request often say what the learner has to
+  see ("causes of", "compare", "in order"). Slate tells the planner, asks for that one
+  picture on its own if the storyboard comes back without it, and drops scenes that only
+  pad. A ready-made picture is refused in a lesson about something else. If nothing in
+  the storyboard can be drawn, one more short question asks for one or two pictures that
+  can. Topics Slate can draw by itself still work when the model quota is used up.
+  Other topics are hit and miss with free models: see [docs/request-test.md](docs/request-test.md).
 - **Trusted templates.** Scenes made only of derivations, a graph with a
   tangent/secant/coefficient sweep, Riemann sums, a 2×2 matrix, or title/recap
   cards are compiled from the storyboard by [lib/templates.ts](lib/templates.ts)
   with no model call; every number they show is computed from the scene's own
   expression (tests check the emitted Python against `lib/math`). Anything
-  else (3D, unknown beats or objects) goes to the model. `TEMPLATES=off` disables them.
+  else (free-form 3D, unknown beats or objects) goes to the model. `TEMPLATES=off` disables them.
 - **Same request again:** the storyboard and the checked code are reused, and the
   renderer returns every clip from its cache. Two identical requests at once share one model call.
 - **One scene edited:** only that scene is written again; the others keep their code and clips.
@@ -333,7 +378,18 @@ Lessons are stored under `.data/` (set `DATA_DIR` to move it).
 npm test          # math engine, scene spec, templates, caches, pipeline orchestration (no network)
 npm run typecheck
 npm run build
-cd renderer && python -m unittest test_cache test_tracebacks   # renderer caches, time_scale (needs manim)
+cd renderer && python -m unittest test_cache test_tracebacks test_pictures   # caches, time_scale, every picture drawn (needs manim)
+```
+
+Request benchmark: 30 requests as a teacher would type them, across six subjects,
+and two held-out sets of 12 ([bench/requests.json](bench/requests.json)). It needs a running
+Slate with a model key and spends about one free request each. Someone then watches
+every video and gives it three marks: on topic, correct, usable. Results are in
+[docs/request-test.md](docs/request-test.md).
+
+```bash
+node bench/request_test.mjs plan   --out runs/a
+node bench/request_test.mjs render --out runs/a
 ```
 
 Renderer benchmark (real Manim, no model calls): cold and warm check/render
@@ -450,7 +506,7 @@ Generated code is executed, so the guard is layered:
 
 | Layer | What it does |
 |---|---|
-| **AST allowlist** ([renderer/sandbox.py](renderer/sandbox.py)) | Only `manim` / `numpy` / `math` / `motionkit` imports; rejects `eval`/`exec`/`open`/`__import__`/`getattr`/…, dunder escapes and asset loaders. |
+| **AST allowlist** ([renderer/sandbox.py](renderer/sandbox.py)) | Only `manim` / `numpy` / `math` and Slate's own drawing modules can be imported; rejects `eval`/`exec`/`open`/`__import__`/`getattr`/…, dunder escapes and asset loaders. |
 | **No network** | The renderer container is on an `internal` Docker network: generated code cannot reach the internet. |
 | **Resource caps** | Per-scene virtual memory and file-size limits (`prlimit`), wall-clock timeouts, a process-group kill on timeout or cancel (LaTeX children included), `pids_limit`, container memory limits. |
 | **No secrets** | The Manim process gets a hand-built environment; the renderer holds only its shared token. |
@@ -487,6 +543,8 @@ lib/
 renderer/
   main.py                          FastAPI: /render, /jobs/{id} (GET, DELETE), /files, /health
   motionkit.py  sandbox.py         the toolkit and the AST guard
+  picturekit.py  atlas.py  diagrams.py   picture scenes
+  art/  fonts/                     the SVG drawings, the bundled typeface
 tests/                             vitest: math, schema, store, repair ladder, pipeline integration
 ```
 

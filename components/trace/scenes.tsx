@@ -12,6 +12,7 @@ import * as React from "react";
 import { Tex } from "@/components/math/Tex";
 import { evaluate, newEnv } from "@/lib/math/evaluate";
 import { parsePlain } from "@/lib/math/parse";
+import { qPlain, tidyValue } from "@/lib/trace/rational";
 import type { TraceScene } from "@/lib/trace/schema";
 import { cn } from "@/lib/utils";
 
@@ -58,7 +59,8 @@ function Slider({ id, label, value, min, max, step = 0.01, onChange, color = C.s
 function Frame({ children, caption }: { children: React.ReactNode; caption: string }) {
   return (
     <figure className="space-y-3">
-      <div className="overflow-hidden rounded-xl border border-white/[0.06] bg-[#0f141a] p-3 text-[#e6ecf2]">{children}</div>
+      {/* Always a dark stage, so it always takes the dark palette: greys from the light one vanish on it. */}
+      <div className="dark overflow-hidden [--border:224_14%_42%] rounded-xl border border-white/[0.06] bg-[#0f141a] p-3 text-[#e6ecf2]">{children}</div>
       <figcaption className="sr-only" aria-live="polite">{caption}</figcaption>
     </figure>
   );
@@ -184,7 +186,7 @@ function AreaModel({ scene }: { scene: Extract<TraceScene, { kind: "area-model" 
             )}
           </dl>
           {missing.length > 0 && (
-            <p className="rounded-lg border border-rose/30 bg-rose/[0.06] px-3 py-2 text-[13px]">
+            <p className="rounded-lg border border-rose/30 bg-rose/[0.06] px-3 py-2 text-sm">
               Dashed tiles are missing from your answer: {missing.map((t) => t.label).join(" + ")} = <span className="figure">{fmt(missing.reduce((s, t) => s + t.value, 0))}</span> at this x.
             </p>
           )}
@@ -278,7 +280,7 @@ function TangentCompare({ scene }: { scene: Extract<TraceScene, { kind: "tangent
       </div>
       {scene.chain && (
         <div className="mt-3 rounded-lg border border-white/[0.06] bg-white/[0.02] p-3 text-sm">
-          <p className="mb-2 text-xs uppercase tracking-[0.12em] text-muted-foreground">Chain rule, at this point</p>
+          <p className="mb-2 text-xs text-muted-foreground">Chain rule, at this point</p>
           <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5">
             <dt>inside <Tex>{"u = " + scene.chain.innerLatex}</Tex></dt><dd className="figure text-right">{fmt(u, 3)}</dd>
             <dt>rate of the inside, <Tex>{"du/d" + v}</Tex></dt><dd className="figure text-right" style={{ color: C.amber }}>{fmt(du, 3)}</dd>
@@ -335,11 +337,103 @@ function ValueLadder({ scene }: { scene: Extract<TraceScene, { kind: "value-ladd
   );
 }
 
+// ---------------------------------------------------------------------------
+// Balance: both sides of an equation on a scale
+// ---------------------------------------------------------------------------
+
+function Balance({ scene }: { scene: Extract<TraceScene, { kind: "balance" }> }) {
+  const f = useFn(scene.left);
+  const g = useFn(scene.right);
+  const [x, setX] = React.useState(scene.x.value);
+  const v = scene.variable;
+  const l = f ? f({ [v]: x }) : NaN;
+  const r = g ? g({ [v]: x }) : NaN;
+  const level = Math.abs(l - r) < 1e-6;
+  const own = scene.student === null ? null : tidyValue(scene.student);
+  const tried = own === null || typeof own === "number" ? own : qPlain(own);
+  // Heavier side goes down; the tilt saturates so a big gap still fits the picture.
+  const tilt = Number.isFinite(l - r) ? Math.atan((r - l) / 6) * 10 : 0;
+  const drop = Math.sin((tilt * Math.PI) / 180) * 150;
+  const pan = (cx: number, dy: number, value: number, color: string) => (
+    <g style={{ transform: `translateY(${dy}px)`, transition: "transform 250ms ease-out" }}>
+      <line x1={cx} y1={62} x2={cx - 48} y2={132} stroke={C.ink} strokeOpacity="0.45" strokeWidth="1.5" />
+      <line x1={cx} y1={62} x2={cx + 48} y2={132} stroke={C.ink} strokeOpacity="0.45" strokeWidth="1.5" />
+      <path d={`M${cx - 58} 132h116a58 22 0 0 1 -116 0z`} fill={color} fillOpacity="0.3" stroke={color} strokeWidth="2" />
+      <rect x={cx - 34} y={94} width="68" height="38" rx="7" fill={color} fillOpacity="0.22" stroke={color} strokeWidth="1.5" />
+      <text x={cx} y={119} textAnchor="middle" fontSize="19" fontWeight="600" fill={C.ink} className="font-mono">{fmt(value)}</text>
+    </g>
+  );
+  return (
+    <Frame caption={`When ${v} is ${fmt(x)}, the left side is ${fmt(l)} and the right side is ${fmt(r)}: ${level ? "balanced" : "not balanced"}.`}>
+      <div className="flex items-baseline justify-between gap-3 px-2 text-base">
+        <Tex className="text-sky-300">{scene.leftLatex}</Tex>
+        <span className={cn("text-sm font-medium", level ? "text-emerald-300" : "text-pink-300")}>{level ? "Balanced" : "Not balanced"}</span>
+        <Tex className="text-amber-300">{scene.rightLatex}</Tex>
+      </div>
+      <svg viewBox="0 0 480 215" className="block h-auto w-full" role="img" aria-label="A balance scale weighing the two sides of the equation">
+        <path d="M240 62v128M196 192h88" stroke={C.ink} strokeOpacity="0.45" strokeWidth="4" strokeLinecap="round" />
+        <g style={{ transform: `rotate(${tilt}deg)`, transformOrigin: "240px 62px", transition: "transform 250ms ease-out" }}>
+          <line x1="90" y1="62" x2="390" y2="62" stroke={level ? C.green : C.ink} strokeWidth="5" strokeLinecap="round" />
+        </g>
+        <circle cx="240" cy="62" r="8" fill={level ? C.green : C.ink} />
+        {pan(90, -drop, l, C.sky)}
+        {pan(390, drop, r, C.amber)}
+      </svg>
+      <Slider id="balance-x" label={<Tex>{v}</Tex>} value={x} min={scene.x.min} max={scene.x.max} step={Number.isInteger(scene.answer * 2) ? 0.5 : 0.01} onChange={setX} />
+      <div className="mt-3 flex flex-wrap gap-2 text-sm">
+        {scene.student !== null && (
+          <button type="button" onClick={() => setX(scene.student!)} className="rounded-lg border border-pink-300/40 px-3 py-1.5 text-pink-200 hover:bg-pink-300/10">Try {v} = {tried}</button>
+        )}
+        <button type="button" onClick={() => setX(scene.answer)} className="rounded-lg border border-emerald-300/40 px-3 py-1.5 text-emerald-200 hover:bg-emerald-300/10">Show what balances it</button>
+      </div>
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Fraction bars: every amount drawn to one scale
+// ---------------------------------------------------------------------------
+
+function FractionBars({ scene }: { scene: Extract<TraceScene, { kind: "fraction-bars" }> }) {
+  type F = { n: number; d: number };
+  const rows: { key: string; label: string; f: F; color: string }[] = [
+    { key: "a", label: "First", f: scene.a, color: C.sky },
+    { key: "b", label: "Second", f: scene.b, color: C.amber },
+    { key: "answer", label: "Answer", f: scene.answer, color: C.green },
+    ...(scene.student ? [{ key: "student", label: "This step", f: scene.student, color: C.rose }] : []),
+  ];
+  const size = (f: F) => Math.abs(f.n / f.d);
+  const whole = Math.max(1, Math.ceil(Math.max(...rows.map((r) => size(r.f))) - 1e-9));
+  const show = (f: F) => (f.d === 1 ? String(f.n) : f.n + "/" + f.d);
+  return (
+    <Frame caption={rows.map((r) => r.label + " is " + show(r.f)).join(", ") + "."}>
+      <div className="space-y-3 px-1 py-1">
+        {rows.map((r) => (
+          <div key={r.key} className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3">
+            <p className="text-sm" style={{ color: r.color }}>{r.label} <span className="figure block text-base">{show(r.f)}</span></p>
+            <svg viewBox="0 0 400 34" preserveAspectRatio="none" className="h-9 w-full" aria-hidden="true">
+              <rect x="1" y="2" width={(size(r.f) / whole) * 398} height="30" fill={r.color} fillOpacity="0.42" />
+              {r.f.d * whole <= 60 && Array.from({ length: r.f.d * whole + 1 }, (_, i) => {
+                const px = 1 + (i / (r.f.d * whole)) * 398;
+                return <line key={i} x1={px} x2={px} y1="2" y2="32" stroke={C.ink} strokeOpacity={i % r.f.d ? 0.3 : 0.85} strokeWidth={i % r.f.d ? 1 : 2} />;
+              })}
+              <rect x="1" y="2" width="398" height="30" fill="none" stroke={C.ink} strokeOpacity="0.4" />
+            </svg>
+          </div>
+        ))}
+        <p className="text-xs text-white/60">Every bar is {whole === 1 ? "one whole" : whole + " wholes"} long, cut into pieces the size of its bottom number.</p>
+      </div>
+    </Frame>
+  );
+}
+
 export function TraceSceneView({ scene }: { scene: TraceScene }) {
   switch (scene.kind) {
     case "area-model": return <AreaModel scene={scene} />;
     case "curve-compare": return <CurveCompare scene={scene} />;
     case "tangent-compare": return <TangentCompare scene={scene} />;
     case "value-ladder": return <ValueLadder scene={scene} />;
+    case "balance": return <Balance scene={scene} />;
+    case "fraction-bars": return <FractionBars scene={scene} />;
   }
 }

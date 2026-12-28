@@ -20,6 +20,9 @@ export const LIMITS = {
   explain: { max: 60, ms: 60 * 60_000 },
   trace: { max: 120, ms: 60 * 60_000 },
   write: { max: 300, ms: 60 * 60_000 },
+  /** Wrong join codes, per network: a whole school can share one address, so only misses count. */
+  "join-miss": { max: 120, ms: 15 * 60_000 },
+  answer: { max: 120, ms: 60 * 60_000 },
 } as const;
 
 export type Scope = keyof typeof LIMITS;

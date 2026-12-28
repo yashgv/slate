@@ -90,6 +90,29 @@ export const TraceScene = z.discriminatedUnion("kind", [
     steps: z.array(z.object({ plain: Plain, latex: Latex })).max(12),
     x: z.object({ min: z.number(), max: z.number(), value: z.number() }),
   }),
+  z.object({
+    v: z.literal(1),
+    kind: z.literal("balance"),
+    /** Both sides of an equation, weighed at a value of the unknown. */
+    variable: z.string(),
+    left: Plain,
+    right: Plain,
+    leftLatex: Latex,
+    rightLatex: Latex,
+    answer: z.number(),
+    /** The value the learner's line leads to. */
+    student: z.number().nullable(),
+    x: z.object({ min: z.number(), max: z.number(), value: z.number() }),
+  }),
+  z.object({
+    v: z.literal(1),
+    kind: z.literal("fraction-bars"),
+    op: z.enum(["+", "-", "×", "÷"]),
+    a: z.object({ n: z.number().int(), d: z.number().int().min(1) }),
+    b: z.object({ n: z.number().int(), d: z.number().int().min(1) }),
+    answer: z.object({ n: z.number().int(), d: z.number().int().min(1) }),
+    student: z.object({ n: z.number().int(), d: z.number().int().min(1) }).nullable(),
+  }),
 ]);
 export type TraceScene = z.infer<typeof TraceScene>;
 
@@ -151,7 +174,7 @@ export const Diagnosis = z.object({
   v: z.literal(TRACE_VERSION),
   status: z.enum(["correct", "error", "incomplete", "no-attempt", "needs-clarification", "unsupported"]),
   task: z.object({
-    kind: z.enum(["expand", "factor", "simplify", "differentiate", "evaluate"]),
+    kind: z.enum(["expand", "factor", "simplify", "differentiate", "evaluate", "solve", "fraction"]),
     latex: Latex,
     variable: z.string(),
     at: z.record(z.number()).optional(),

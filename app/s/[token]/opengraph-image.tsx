@@ -16,14 +16,14 @@ export default async function Image({ params }: { params: Promise<{ token: strin
   const answer = v?.diagnosis.expected ? plainMath(v.diagnosis.expected.latex) : null;
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#F7F8FC", color: "#172033", padding: 72 }}>
-        <div style={{ display: "flex", fontSize: 34, fontWeight: 700, color: "#5B44F2" }}>Slate Trace</div>
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#FFCB1F", color: "#152C2E", padding: 72 }}>
+        <div style={{ display: "flex", fontSize: 34, fontWeight: 700, color: "#152C2E" }}>Slate Trace</div>
         <div style={{ display: "flex", flexDirection: "column" }}>
-          <div style={{ fontSize: 30, color: "#5F6880" }}>{d?.topic ?? "Maths, explained"}</div>
+          <div style={{ fontSize: 30, color: "#33474A" }}>{d?.topic ?? "Maths, explained"}</div>
           <div style={{ fontSize: 72, fontWeight: 700, marginTop: 16, letterSpacing: -1 }}>{d?.problem ?? "Find where it breaks"}</div>
-          {answer && <div style={{ fontSize: 48, marginTop: 24, color: "#4ade80" }}>{"= " + answer}</div>}
+          {answer && <div style={{ fontSize: 48, marginTop: 24, fontWeight: 700 }}>{"= " + answer}</div>}
         </div>
-        <div style={{ fontSize: 26, color: "#5F6880" }}>Checked step by step · explore it · try one yourself</div>
+        <div style={{ fontSize: 26, color: "#33474A" }}>Checked step by step · explore it · try one yourself</div>
       </div>
     ),
     size,

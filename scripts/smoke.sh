@@ -40,7 +40,7 @@ ok "GET /api/health" "$(curl -s "$B/api/health")" '\{"ok":true\}'
 ok "GET /api/health?deep=1 (renderer reachable)" "$(curl -s "$B/api/health?deep=1" | grep -o '"renderer":{"ok":[a-z]*')" '"renderer":\{"ok":true'
 
 echo "pages"
-for p in / /app /app/trace /app/lab /app/lab/descent /app/lab/sorting /app/lab/search /app/lab/expressions /app/studio /app/practice /app/progress /app/collections /app/shared /app/settings /privacy /gallery /sitemap.xml /robots.txt; do
+for p in / /app /app/trace /app/lab /app/lab/descent /app/lab/sorting /app/lab/search /app/lab/expressions /app/studio /app/practice /app/progress /app/teach /demo /join /app/collections /app/shared /app/settings /privacy /gallery /sitemap.xml /robots.txt; do
   ok "GET $p" "$(status "$A" "$p")" 200
 done
 ok "GET /c/<unknown token>" "$(status "$A" /c/nonexistenttoken0000000)" '200|404'
@@ -115,6 +115,31 @@ ok "question has no answer key" "$(echo "$Q" | grep -c '"answer"') answer fields
 R=$(req "$A" POST /api/labs/descent/predict '{"seed":42,"choice":0,"firstTry":true}' | body)
 ok "verdict" "$(echo "$R" | grep -o '"correct":[a-z]*' | head -1)" '"correct":(true|false)'
 ok "ledger concept" "$(req "$A" GET /api/practice | body | grep -o '"concept":"gradient-descent","domain":"ai","state":"[^"]*"' | head -1)" '"concept":"gradient-descent".*'
+
+echo "classroom"
+CL=$(req "$A" POST /api/classes '{"name":"Smoke class","skill":"expand-square"}' | body | grep -o '"id":"cl_[^"]*"' | cut -d'"' -f4)
+ok "class created" "$CL" 'cl_.+'
+ok "class suggests a first warm-up" "$(req "$A" GET /api/classes/$CL | body | grep -o '"reason":"[^"]*"')" '"reason":"start"'
+ok "a problem Slate can't check -> 400" "$(req "$A" POST /api/warmups "{\"classId\":\"$CL\",\"problem\":\"Integrate x\"}" | code)" 400
+W=$(req "$A" POST /api/warmups "{\"classId\":\"$CL\",\"problem\":\"Expand (x + 3)^2\"}" | body | grep -o '"id":"w_[^"]*"' | cut -d'"' -f4)
+JC=$(req "$A" GET /api/warmups/$W | body | grep -o '"code":"[^"]*"' | cut -d'"' -f4)
+ok "warm-up has a join code" "$JC" '[A-Z0-9]{6}'
+ok "unknown code -> 404" "$(req "$V" GET /api/join/ZZZZZZ | code)" 404
+ok "student joins" "$(req "$V" POST /api/join/$JC '{"nickname":"Smoky Otter"}' | code)" 200
+ok "student answers; result hidden until the reveal" "$(req "$V" POST /api/join/$JC '{"round":1,"attempt":"x^2 + 9"}' | body | grep -o '"result":null')" '"result":null'
+ok "board hides the groups while answering" "$(req "$A" GET /api/warmups/$W | body | grep -o '"answered":1,"first":null')" '"answered":1,"first":null'
+ok "student cannot open the board -> 404" "$(req "$V" GET /api/warmups/$W | code)" 404
+ok "student cannot move the class on -> 404" "$(req "$V" PATCH /api/warmups/$W '{"from":"answer"}' | code)" 404
+RV=$(req "$A" PATCH /api/warmups/$W '{"from":"answer"}' | body)
+ok "reveal names the mistake" "$(echo "$RV" | grep -o '"key":"missing-cross-term"' | head -1)" '"key":"missing-cross-term"'
+ok "board never carries a nickname" "$(echo "$RV" | grep -c 'Smoky') nicknames" '0 nicknames'
+ok "round is closed after the reveal -> 409" "$(req "$V" POST /api/join/$JC '{"round":1,"attempt":"x^2 + 6x + 9"}' | code)" 409
+req "$A" PATCH /api/warmups/$W '{"from":"reveal"}' > /dev/null
+ok "student retries" "$(req "$V" POST /api/join/$JC '{"round":2,"attempt":"x^2 + 1"}' | body | grep -o '"kind":"[a-z]*"' | tail -1)" '"kind":"[a-z]+"'
+ok "results suggest the next warm-up" "$(req "$A" PATCH /api/warmups/$W '{"from":"retry"}' | body | grep -o '"phase":"done"')" '"phase":"done"'
+ok "code stops working at the end -> 404" "$(req "$X" GET /api/join/$JC | code)" 404
+ok "private report has the nickname" "$(req "$A" GET "/api/warmups/$W?report=1" | body | grep -o 'Smoky Otter' | head -1)" 'Smoky Otter'
+ok "class deleted" "$(req "$A" DELETE /api/classes/$CL | code)" 200
 
 echo "sign out rotates identity"
 ok "signout" "$(req "$A" POST /api/auth/signout | code)" 200

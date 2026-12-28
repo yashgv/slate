@@ -5,14 +5,15 @@
  */
 export const BRAND = {
   name: "Slate",
-  tagline: "Make the invisible understandable.",
+  tagline: "Know what your class is thinking before you start teaching.",
   promise:
-    "Slate turns complex ideas into visual explanations you can watch, experiments you can change, and reasoning you can check, then makes sure you can do it on your own.",
-  short: "Watch it, change it, check it, then do it yourself.",
+    "A five-minute maths warm-up that groups your class by the mistake behind each answer, shows why it happens, and picks tomorrow's problem for you.",
+  short: "A five-minute maths warm-up that shows you which mistake to teach today.",
   /** The product's principle, in one line. */
   philosophy: "Don't just explain something. Make people experience why it works.",
-  /** The six experiences, in the order a learner meets them. */
+  /** The experiences, classroom first. */
   experiences: [
+    { id: "classroom", name: "Classroom", line: "A five-minute warm-up that shows what your class is thinking." },
     { id: "explore", name: "Explore", line: "Ask about anything. Slate picks the clearest way to show it." },
     { id: "trace", name: "Trace", line: "Show your working. Find the exact step that breaks, with evidence." },
     { id: "motion", name: "Motion", line: "Manim animations built from a checked scene plan, not a guess." },

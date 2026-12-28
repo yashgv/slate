@@ -144,6 +144,85 @@ export const SIM_DEFAULTS = {
   source: "",
 };
 
+/** What parsePlan calls a storyboard that came without a title. */
+export const UNTITLED = "Untitled visualization";
+
+/** Slate's own drawings (renderer/art/<name>.svg). A picture can only use these. */
+export const PROP_NAMES = [
+  "apple", "bag", "ball", "battery", "bike", "bird", "boat", "book", "box", "brain", "bulb", "bus", "cactus", "car", "cart",
+  "cat", "cell", "chart", "check", "city", "clock", "cloud", "coal", "coin", "database", "document", "dog", "door", "drop",
+  "factory", "farm", "fire", "fish", "flag", "flask", "gear", "gift", "globe", "hand", "heart", "heron", "horse", "house", "key", "laptop", "leaf", "lemon",
+  "letter", "lock", "lungs", "magnet", "magnifier", "milk", "molecule", "moon", "mountain", "oil", "painting", "pencil", "person",
+  "phone", "plane", "plant", "question", "rain", "robot", "rocket", "runner", "school", "sea", "server", "shop", "soap",
+  "star", "steamtrain", "sun", "tap", "token", "train", "tree", "trophy", "vase", "windturbine",
+] as const;
+
+export const PICTURE_KINDS = [
+  "balance", "journey", "throw", "fill", "blocks", "tiles", "fraction", "flow",
+  // renderer/atlas.py
+  "timeline", "chart", "layers", "compare", "spectrum", "pyramid", "causes", "numberline", "mean", "triangle",
+  "bits", "percent", "place", "search", "cipher", "loop", "circuit", "forces", "wave", "daynight", "particles",
+  // renderer/diagrams.py
+  "diagram",
+] as const;
+
+/** Slate's own cutaway drawings (renderer/diagrams.py). Every label and sentence on them is fixed there. */
+export const DIAGRAM_NAMES = ["plantcell", "volcano", "river", "circulation", "leaf", "earth", "atom", "moon", "atmosphere", "pond", "computer", "market", "story"] as const;
+
+/**
+ * A scene about real things, drawn by the renderer's picturekit from these
+ * numbers alone: no model writes code for it. Flat on purpose (one shape for
+ * every kind), because that is what small models fill in reliably.
+ *
+ *   balance   equation "3x + 4 = x + 10"
+ *   journey   movers, numbers [duration]
+ *   throw     numbers [height, speed, gravity], item
+ *   fill      numbers [capacity, start, rate in, rate out]
+ *   blocks    numbers [length, width, height]
+ *   tiles     equation "(x + 2)(x + 3)"
+ *   fraction  equation "1/2 + 2/5"
+ *   flow      nodes, links, layout
+ *   timeline, chart, layers, compare, spectrum, pyramid, causes, forces   items (see lib/pictures.ts)
+ *   numberline, mean, triangle, bits, percent, place, search, cipher, loop, circuit, wave   numbers
+ *   daynight, particles   nothing at all
+ *   diagram   subject
+ */
+export const Picture = z.object({
+  kind: z.enum(PICTURE_KINDS),
+  equation: z.string().max(80).default(""),
+  numbers: z.array(z.number()).max(12).default([]),
+  /** Rows, events, bars, layers, forces: one shape for all of them. */
+  items: z.array(z.object({
+    label: z.string().min(1).max(40),
+    text: z.string().max(120).default(""),
+    text2: z.string().max(60).default(""),
+    value: z.number().nullable().default(null),
+    value2: z.number().nullable().default(null),
+    prop: z.enum(PROP_NAMES).or(z.literal("")).default(""),
+  })).max(8).default([]),
+  subject: z.enum(DIAGRAM_NAMES).or(z.literal("")).default(""),
+  movers: z.array(z.object({
+    name: z.string().min(1).max(18),
+    prop: z.enum(PROP_NAMES),
+    start: z.number(),
+    speed: z.number(),
+    delay: z.number().min(0).default(0),
+  })).max(2).default([]),
+  nodes: z.array(z.object({ id: z.string().min(1).max(24), label: z.string().min(1).max(32), prop: z.enum(PROP_NAMES) })).max(8).default([]),
+  links: z.array(z.object({
+    from: z.string(),
+    to: z.string(),
+    label: z.string().max(90).default(""),
+    /** What travels along the arrow; "" draws a plain dot. */
+    carry: z.enum(PROP_NAMES).or(z.literal("")).default(""),
+  })).max(10).default([]),
+  layout: z.enum(["line", "cycle", "bars", "ring", "stack", "series", "parallel", "both"]).default("line"),
+  item: z.enum(PROP_NAMES).or(z.literal("")).default(""),
+  unit: z.string().max(24).default(""),
+  timeUnit: z.string().max(8).default(""),
+});
+export type Picture = z.infer<typeof Picture>;
+
 export const Scene = z.object({
   id: z.number().int().positive(),
   title: z.string().default(""),
@@ -167,6 +246,8 @@ export const Scene = z.object({
   derivation: z.array(DerivationStep).max(10).default([]),
   /** A live, explorable version of the scene's mathematics, where one fits. */
   interactive: Interactive.nullable().default(null),
+  /** The scene as a picture of real things, computed from its numbers. Replaces the coded scene. */
+  picture: Picture.nullable().default(null),
 });
 
 /**
@@ -276,7 +357,7 @@ export const PLAN_JSON_SCHEMA = {
         additionalProperties: false,
         required: [
           "id", "title", "goal", "visual", "narration", "equations", "threeD", "objects", "frames", "look",
-          "derivation", "interactive",
+          "derivation", "interactive", "picture",
         ],
         properties: {
           id: { type: "integer" },
@@ -390,6 +471,77 @@ export const PLAN_JSON_SCHEMA = {
               prompt: { type: "string", description: "what the learner should try, one sentence" },
             },
           },
+          picture: {
+            type: ["object", "null"],
+            description: "the scene as a picture of real things drawn from these numbers, or null",
+            additionalProperties: false,
+            required: ["kind", "equation", "numbers", "items", "movers", "nodes", "links", "layout", "item", "subject", "unit", "timeUnit"],
+            properties: {
+              kind: { type: "string", enum: [...PICTURE_KINDS] },
+              equation: { type: "string", description: "balance '3x + 4 = x + 10', tiles '(x + 2)(x + 3)', fraction '1/2 + 2/5', else empty" },
+              numbers: { type: "array", items: { type: "number" }, description: "journey [duration]; throw [height, speed, gravity]; fill [capacity, start, in, out]; blocks [l, w, h]; else []" },
+              items: {
+                type: "array",
+                description: "timeline, chart, layers, compare, spectrum, pyramid, causes, forces; else []",
+                items: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["label", "text", "text2", "value", "value2", "prop"],
+                  properties: {
+                    label: { type: "string", description: "at most 4 words" },
+                    text: { type: "string", description: "one short true sentence, or the left side's words in a compare row" },
+                    text2: { type: "string", description: "the date as written, the force's direction, or the right side's words in a compare row" },
+                    value: { type: ["number", "null"] },
+                    value2: { type: ["number", "null"] },
+                    prop: { type: "string", enum: [...PROP_NAMES, ""] },
+                  },
+                },
+              },
+              movers: {
+                type: "array",
+                items: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["name", "prop", "start", "speed", "delay"],
+                  properties: {
+                    name: { type: "string" },
+                    prop: { type: "string", enum: [...PROP_NAMES] },
+                    start: { type: "number" },
+                    speed: { type: "number", description: "negative when travelling back towards 0" },
+                    delay: { type: "number", description: "sets off this much later" },
+                  },
+                },
+              },
+              nodes: {
+                type: "array",
+                items: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["id", "label", "prop"],
+                  properties: { id: { type: "string" }, label: { type: "string" }, prop: { type: "string", enum: [...PROP_NAMES] } },
+                },
+              },
+              links: {
+                type: "array",
+                items: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["from", "to", "label", "carry"],
+                  properties: {
+                    from: { type: "string" },
+                    to: { type: "string" },
+                    label: { type: "string", description: "what this step does, one short sentence" },
+                    carry: { type: "string", enum: [...PROP_NAMES, ""] },
+                  },
+                },
+              },
+              layout: { type: "string", enum: ["line", "cycle", "bars", "ring", "stack", "series", "parallel", "both"] },
+              item: { type: "string", enum: [...PROP_NAMES, ""] },
+              subject: { type: "string", enum: [...DIAGRAM_NAMES, ""] },
+              unit: { type: "string" },
+              timeUnit: { type: "string" },
+            },
+          },
         },
       },
     },
@@ -453,7 +605,7 @@ function coercePlan(raw: unknown): unknown {
 
   // Handle if raw was an array of scenes directly
   if (Array.isArray(raw)) {
-    p = { title: "Untitled visualization", scenes: raw };
+    p = { title: UNTITLED, scenes: raw };
   }
 
   const style = { ...(p.style ?? {}) };
@@ -557,6 +709,7 @@ function coercePlan(raw: unknown): unknown {
       }
     }
     scene.interactive = coerceInteractive(scene.interactive);
+    scene.picture = coercePicture(scene.picture);
     return scene;
   });
 
@@ -580,7 +733,7 @@ function coercePlan(raw: unknown): unknown {
     .slice(0, 12);
 
   p.insight = String(p.insight ?? p.takeaway ?? "").trim();
-  p.title = String(p.title ?? "").trim() || "Untitled visualization";
+  p.title = String(p.title ?? "").trim() || UNTITLED;
   p.story = String(p.story ?? "").trim() || `Visual exploration of ${p.title}.`;
   // Older plans (version 1) get the new fields' defaults above; stamp the version.
   p.schemaVersion = SCHEMA_VERSION;
@@ -648,6 +801,121 @@ export function coerceInteractive(raw: any): Interactive | null {
     prompt: String(raw.prompt ?? "").slice(0, 200),
   });
   return parsed.success ? parsed.data : null;
+}
+
+/** Everyday words models use for things the art set calls something else. */
+const PROP_ALIASES: Record<string, string> = {
+  lime: "lemon", detergent: "soap", cacti: "cactus", pony: "horse", town: "city", cities: "city", locomotive: "steamtrain", barn: "farm",
+  truck: "car", lorry: "car", van: "car", taxi: "car", vehicle: "car", bicycle: "bike", cyclist: "bike", ship: "boat", aeroplane: "plane",
+  airplane: "plane", water: "drop", ocean: "sea", river: "sea", lake: "sea", vapour: "cloud", vapor: "cloud", steam: "cloud", snow: "rain",
+  boy: "person", girl: "person", man: "person", woman: "person", child: "person", kid: "person", friend: "person", character: "person", doctor: "person",
+  mother: "person", father: "person", user: "person", student: "person", teacher: "person", human: "person", people: "person", customer: "person", computer: "laptop", browser: "laptop",
+  money: "coin", bank: "coin", email: "letter", mail: "letter", message: "letter", envelope: "letter", packet: "letter", request: "letter",
+  seed: "plant", flower: "plant", glucose: "molecule", sugar: "molecule", oxygen: "molecule", co2: "molecule", gas: "molecule", atom: "molecule",
+  file: "document", page: "document", data: "document", paper: "document", search: "magnifier", light: "bulb", idea: "bulb", energy: "battery",
+  power: "battery", electricity: "battery", processor: "gear", engine: "gear", process: "gear", machine: "gear", ai: "robot", model: "robot",
+  package: "box", parcel: "box", store: "shop", market: "shop", earth: "globe", world: "globe", internet: "globe", network: "globe", soil: "mountain",
+  ground: "mountain", rock: "mountain", lung: "lungs", blood: "heart", mind: "brain", chemical: "flask", security: "lock", password: "key",
+  time: "clock", goal: "flag", target: "flag", graph: "chart", chloroplast: "cell", home: "house", building: "house", gate: "door", entrance: "door", picture: "painting", canvas: "painting", drawing: "painting",
+  pot: "vase", jar: "vase", pen: "pencil", brush: "pencil", paintbrush: "pencil", kitten: "cat", puppy: "dog", present: "gift", surprise: "gift", clouds: "cloud", train_car: "train",
+};
+
+export function propName(raw: unknown): (typeof PROP_NAMES)[number] | null {
+  const words = String(raw ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ");
+  for (const w of [...words].reverse()) {
+    for (const v of [w, w.replace(/s$/, "")]) {
+      if ((PROP_NAMES as readonly string[]).includes(v)) return v as any;
+      if (PROP_ALIASES[v]) return PROP_ALIASES[v] as any;
+    }
+  }
+  return null;
+}
+
+/** "Plant cell", "the Earth's layers" -> the drawing's name. */
+export function diagramName(raw: unknown): (typeof DIAGRAM_NAMES)[number] | null {
+  const s = String(raw ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  if (!s) return null;
+  const exact = DIAGRAM_NAMES.find((d) => d === s);
+  if (exact) return exact;
+  if (s.includes("cell") && !s.includes("animal")) return "plantcell";
+  if (s.includes("volcan")) return "volcano";
+  if (/^(an)?atom(s|icstructure|structure)?$/.test(s)) return "atom";
+  if (/moonphase|phasesofthemoon|lunarphase/.test(s)) return "moon";
+  if (s.includes("atmospher")) return "atmosphere";
+  if (/supply.*demand|demand.*supply/.test(s)) return "market";
+  if (/storyarc|storymountain|storystructure|plotdiagram/.test(s)) return "story";
+  if (s.includes("river")) return "river";
+  if (/heart|blood|circulat/.test(s)) return "circulation";
+  if (/leaf|photosynth/.test(s)) return "leaf";
+  return s.startsWith("earth") ? "earth" : null;
+}
+
+/**
+ * Normalise a model's picture, or drop it (null). Whether its numbers make a
+ * picture that can be drawn is checked later (lib/pictures.ts), where a refusal is reported.
+ */
+export function coercePicture(raw: any): Picture | null {
+  if (!raw || typeof raw !== "object") return null;
+  const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+  const text = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+  // "box" is what a model picks when it has nothing better. The label often names something there is a drawing of;
+  // failing that, a plain badge with its first letter says less than a cardboard box, and nothing wrong.
+  const nodeProp = (n: any) => {
+    const named = propName(n?.prop);
+    return (named && named !== "box" ? named : propName(n?.label)) ?? "token";
+  };
+  // An item is drawn only as what it is called: a model offers an apple for lemon juice and a boat for Pearl Harbor.
+  const itemProp = (x: any) => {
+    const called = propName(x?.label ?? x?.name);
+    return called && (called === propName(x?.prop) || new RegExp("\\b" + called + "s?\\b", "i").test(String(x?.label ?? x?.name))) ? called : "";
+  };
+  const nodes = list(raw.nodes)
+    .map((n) => ({ id: text(n?.id || n?.label, 24), label: text(n?.label || n?.id, 32), prop: nodeProp(n) }))
+    .filter((n) => n.id)
+    .slice(0, 8);
+  // Models sometimes join nodes by label instead of id.
+  const idOf = (v: unknown) => {
+    const t = text(v, 32);
+    return nodes.find((n) => n.id === t)?.id ?? nodes.find((n) => n.label.toLowerCase() === t.toLowerCase())?.id ?? t;
+  };
+  // "2,000 mm" and "1.5 billion" are how models write numbers when they forget the field is one.
+  const number = (v: unknown): number | null => {
+    if (v == null || v === "") return null;
+    const n = typeof v === "number" ? v : Number(String(v).replace(/,/g, "").match(/-?\d+(\.\d+)?/)?.[0] ?? NaN);
+    return Number.isFinite(n) ? n : null;
+  };
+  const parsed = Picture.safeParse({
+    kind: String(raw.kind ?? "").trim().toLowerCase(),
+    equation: text(raw.equation, 80),
+    numbers: list(raw.numbers).map(Number).filter(Number.isFinite).slice(0, 12),
+    items: list(raw.items).slice(0, 8).map((x) => ({
+      label: text(x?.label ?? x?.name, 40), text: text(x?.text, 120), text2: text(x?.text2, 60),
+      value: number(x?.value), value2: number(x?.value2), prop: itemProp(x),
+    })).filter((x) => x.label),
+    subject: diagramName(raw.subject) ?? diagramName(raw.item) ?? "",
+    movers: list(raw.movers).slice(0, 2).map((m) => ({
+      name: text(m?.name, 18) || "It", prop: propName(m?.prop) ?? propName(m?.name) ?? "car",
+      start: num(m?.start, 0), speed: num(m?.speed, 0), delay: Math.max(0, num(m?.delay, 0)),
+    })),
+    nodes,
+    links: list(raw.links).slice(0, 10).map((l) => ({
+      from: idOf(l?.from), to: idOf(l?.to), label: text(l?.label, 90), carry: propName(l?.carry) ?? "",
+    })),
+    layout: ["cycle", "bars", "ring", "stack", "series", "parallel", "both"].includes(raw.layout) ? raw.layout : "line",
+    item: propName(raw.item) ?? "",
+    unit: text(raw.unit, 24),
+    timeUnit: text(raw.timeUnit ?? raw.time_unit, 8),
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+/** A title from the request itself, for models that leave it out: "create a short tea story" -> "A short tea story". */
+export function titleFrom(request: string): string {
+  const line = request.replace(/\s+/g, " ").trim().split(/(?<=[.?!])\s/)[0]
+    .replace(/^(please\s+)?(can you\s+|could you\s+)?(create|make|build|generate|draw|show|explain|teach|give)\s+(me\s+)?/i, "")
+    .replace(/[.\s]+$/, "");
+  const short = line.length <= 70 ? line : line.slice(0, 70).replace(/\s+\S*$/, "") + "…";
+  return short.charAt(0).toUpperCase() + short.slice(1);
 }
 
 export function parsePlan(raw: unknown): Plan {

@@ -52,8 +52,7 @@ export function Overview() {
   return (
     <main id="main" className="mx-auto w-full max-w-6xl space-y-12 px-4 pb-20 pt-8 sm:px-8 lg:pt-12">
       <section id="new" aria-labelledby="explore-h" className="scroll-mt-20">
-        <p className="t-meta">Explore</p>
-        <h1 id="explore-h" className="t-h1 mt-2 max-w-2xl">What do you want to understand?</h1>
+        <h1 id="explore-h" className="t-display max-w-2xl">What do you want to understand?</h1>
         <div className="mt-6 max-w-3xl">
           <Composer heading={false} initialPrompt={params.get("q") ?? ""} />
         </div>
@@ -65,7 +64,7 @@ export function Overview() {
           <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {continuing.map((v) => (
               <li key={v.id}>
-                <Link href={v.token ? "/l/" + v.token : "/lesson/" + v.id} className="block rounded-xl bg-card p-4 elev-1 transition-shadow hover:elev-2">
+                <Link href={v.token ? "/l/" + v.token : "/lesson/" + v.id} className="block rounded-xl bg-card p-4 elev-1 transition-colors hover:bg-accent">
                   <p className="line-clamp-2 text-sm font-medium">{v.title || "Untitled lesson"}</p>
                   <p className="mt-2 text-xs text-muted-foreground">Opened {relativeTime(v.viewedAt)}</p>
                 </Link>
@@ -86,7 +85,7 @@ export function Overview() {
                 </button>
                 <p className="pr-6 text-sm font-medium">{r.title}</p>
                 <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{r.why}</p>
-                <Link href={r.traceId ? "/trace/" + r.traceId + "#practice-h" : "/app/progress#" + r.skill} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+                <Link href={r.traceId ? "/trace/" + r.traceId + "#practice-h" : "/app/progress#" + r.skill} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary underline decoration-brand decoration-2 underline-offset-4 hover:decoration-current">
                   {r.traceId ? "Practise" : "See the skill"} <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </li>
@@ -100,9 +99,9 @@ export function Overview() {
         <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {LABS.slice(0, 8).map((l) => (
             <li key={l.id}>
-              <Link href={"/app/lab/" + l.id} className="flex h-full flex-col rounded-xl bg-card p-4 elev-1 transition-shadow hover:elev-2">
+              <Link href={"/app/lab/" + l.id} className="flex h-full flex-col rounded-xl bg-card p-4 elev-1 transition-colors hover:bg-accent">
                 <span className="t-meta">{DOMAINS[l.domain].name}</span>
-                <span className="mt-1.5 text-sm font-medium">{l.title}</span>
+                <span className="t-h3 mt-1.5">{l.title}</span>
                 <span className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{l.question}</span>
               </Link>
             </li>
@@ -151,7 +150,7 @@ function SectionHead({ id, title, note, icon: Icon, link }: { id: string; title:
         {note && <p className="mt-1 text-sm text-muted-foreground">{note}</p>}
       </div>
       {link && (
-        <Link href={link.href} className="text-sm font-medium text-primary hover:underline">
+        <Link href={link.href} className="text-sm font-medium text-primary underline decoration-brand decoration-2 underline-offset-4 hover:decoration-current">
           {link.label}
         </Link>
       )}

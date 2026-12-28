@@ -13,10 +13,11 @@
 import { CONSTANTS, close, evaluate, freeVars, hashString, newEnv, rng, usesCalculus, usesLog, type FnDef } from "./evaluate";
 import { parseLatex, Unsupported, type Node, type Statement } from "./parse";
 import { deriveInteractive, validateInteractive } from "../interactive";
+import { validatePicture } from "../pictures";
 import type { DerivationStep, Plan, Scene } from "../schema";
 
 export type CheckStatus = "passed" | "warning" | "failed" | "unchecked";
-export type CheckKind = "notation" | "algebra" | "derivation" | "domain" | "interactive" | "correspondence" | "render" | "structure";
+export type CheckKind = "notation" | "algebra" | "derivation" | "domain" | "interactive" | "picture" | "correspondence" | "render" | "structure";
 
 export type MathCheck = {
   id: string;
@@ -456,6 +457,16 @@ function checkScene(scene: Scene, fns: Record<string, FnDef>): MathCheck[] {
     });
   }
 
+  if (scene.picture) {
+    const v = validatePicture(scene.picture);
+    push(ctx, {
+      kind: "picture",
+      status: !v.ok ? "failed" : v.checked ? "passed" : "unchecked",
+      title: "Picture",
+      detail: v.ok ? v.detail : "Not drawn: " + v.reason + ".",
+    });
+  }
+
   // 3D renders on the CPU at a few frames a second: a long 3D scene is the
   // usual reason a render runs out of time. Say so before anything renders.
   const planned = scene.frames.reduce((m, f) => Math.max(m, f.t + f.duration), 0);
@@ -468,7 +479,7 @@ function checkScene(scene: Scene, fns: Record<string, FnDef>): MathCheck[] {
     });
   }
 
-  if (!scene.goal.trim() || (!scene.objects.length && !scene.equations.length)) {
+  if (!scene.goal.trim() || (!scene.picture && !scene.objects.length && !scene.equations.length)) {
     push(ctx, { kind: "structure", status: "warning", title: "Scene content", detail: "The scene has no objects or formulas to show." });
   }
   return ctx.out;
@@ -496,7 +507,22 @@ export function checkPlan(plan: Plan): { plan: Plan; checks: MathCheck[] } {
       const derived = deriveInteractive(s, fns);
       if (derived) s = { ...s, interactive: derived };
     }
+    let undrawn: string | null = null;
+    if (s.picture) {
+      const v = validatePicture(s.picture);
+      // The scene is then drawn the older way, from its objects and equations.
+      if (!v.ok) {
+        undrawn = v.reason;
+        s = { ...s, picture: null };
+      }
+    }
     checks.push(...checkScene(s, fns));
+    if (undrawn) {
+      checks.push({
+        id: s.id + "-picture-removed", sceneId: s.id, kind: "picture", status: "warning",
+        title: "Picture", detail: "Not drawn: " + undrawn + ".",
+      });
+    }
     if (removed) {
       checks.push({
         id: s.id + "-interactive-removed", sceneId: s.id, kind: "interactive", status: "failed",
@@ -540,7 +566,7 @@ const squash = (s: string) => s.replace(/\s+/g, "").replace(/\\\\/g, "\\");
 export function checkCorrespondence(plan: Plan, sceneCode: Record<string, string>): MathCheck[] {
   return plan.scenes.flatMap((scene) => {
     const code = sceneCode["Scene" + scene.id];
-    if (!code || !scene.equations.length) return [];
+    if (!code || !scene.equations.length || scene.picture) return [];
     const flat = squash(code);
     const missing = scene.equations.filter((eq) => !flat.includes(squash(eq)));
     return [

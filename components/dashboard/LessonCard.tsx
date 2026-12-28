@@ -19,15 +19,15 @@ export function LessonCard({ lesson: l }: { lesson: LessonSummary }) {
           <Placeholder seed={l.id} />
         )}
         <div className="absolute left-2.5 top-2.5">
-          <StatusPill status={l.status} className="bg-background/80 backdrop-blur" />
+          <StatusPill status={l.status} className="bg-background" />
         </div>
         {l.duration != null && (
-          <span className="figure absolute bottom-2.5 right-2.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] text-white">{formatTime(l.duration)}</span>
+          <span className="figure absolute bottom-2.5 right-2.5 rounded-md bg-black/70 px-1.5 py-0.5 text-xs text-white">{formatTime(l.duration)}</span>
         )}
       </div>
       <div className="flex flex-1 flex-col p-4">
         <p className="line-clamp-2 font-medium leading-snug">{l.title}</p>
-        <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-3 text-[11px] text-muted-foreground">
+        <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-3 text-xs text-muted-foreground">
           {l.scenes > 0 && (
             <span className="flex items-center gap-1"><Film className="h-3 w-3" /> {l.scenes} scenes</span>
           )}

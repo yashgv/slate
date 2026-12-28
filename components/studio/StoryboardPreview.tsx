@@ -22,7 +22,7 @@ export function StoryboardPreview({
   return (
     <div className="rounded-2xl border bg-card/60 p-5 sm:p-6">
       <div className="max-w-2xl">
-        <p className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.1em] text-muted-foreground">
+        <p className="flex items-center gap-2 text-[11px] font-medium text-muted-foreground">
           <span className="flex gap-0.5" aria-hidden="true">
             {plan.style.palette.map((c) => (
               <span key={c} className="h-2 w-2 rounded-full" style={{ background: c }} />

@@ -37,6 +37,11 @@ export const EVENTS = {
   gallery_searched: ["results"],
   gallery_remixed: [],
   gallery_reused: [],
+  // Classroom: enough to see whether teachers come back; never what anyone wrote.
+  warmup_started: ["skill", "source"],
+  warmup_revealed: ["students"],
+  warmup_finished: ["students", "correctBefore", "correctAfter"],
+  class_demo: ["step"],
 } as const;
 
 export type EventName = keyof typeof EVENTS;
@@ -101,6 +106,10 @@ export async function summary(days = 30) {
   const ms = lines.filter((l) => l.event === "diagnosis_delivered" && typeof l.props.ms === "number").map((l) => l.props.ms as number).sort((a, b) => a - b);
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : null);
   const q = (p: number) => (ms.length ? ms[Math.min(ms.length - 1, Math.floor(p * ms.length))] : null);
+  // Teachers who ran three or more warm-ups in the last seven days: the pilot's test of a daily habit.
+  const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const runs = new Map<string, number>();
+  for (const l of lines) if (l.event === "warmup_finished" && l.who && l.t >= weekAgo) runs.set(l.who, (runs.get(l.who) ?? 0) + 1);
   return {
     days: names.length,
     events: lines.length,
@@ -113,6 +122,12 @@ export async function summary(days = 30) {
       solvedIndependently: solved.size,
       shared: who("trace_shared").size,
       shareOpens: lines.filter((l) => l.event === "share_opened").length,
+    },
+    classroom: {
+      teachers: who("warmup_finished").size,
+      warmups: lines.filter((l) => l.event === "warmup_finished").length,
+      teachersThisWeek: runs.size,
+      teachersThreePlusThisWeek: [...runs.values()].filter((n) => n >= 3).length,
     },
     firstValuePct: pct([...submitted].filter((w) => useful.has(w)).length, submitted.size),
     northStarPct: pct(solved.size, practised.size),

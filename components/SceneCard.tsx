@@ -75,7 +75,7 @@ export function SceneCard({
     >
       <div className="flex items-center gap-2 px-3 py-2">
         <span
-          className="grid h-6 w-6 shrink-0 place-items-center rounded-md font-mono text-[11px] font-semibold tabular-nums"
+          className="grid h-6 w-6 shrink-0 place-items-center rounded-md font-mono text-xs font-semibold tabular-nums"
           style={{ background: tint + "22", color: tint }}
         >
           {index + 1}
@@ -88,9 +88,9 @@ export function SceneCard({
           className="min-w-0 flex-1 bg-transparent font-display text-sm font-medium outline-none placeholder:text-muted-foreground"
         />
         {scene.threeD && (
-          <span className="rounded border border-violet/40 px-1 font-mono text-[10px] text-violet">3D</span>
+          <span className="rounded border border-violet/40 px-1 font-mono text-xs text-violet">3D</span>
         )}
-        <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+        <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
           {sceneSeconds(scene).toFixed(1)}s
         </span>
         <div className="flex items-center">
@@ -104,13 +104,13 @@ export function SceneCard({
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7 text-muted-foreground hover:text-brand"
+              className="h-7 w-7 text-muted-foreground hover:text-primary"
               onClick={onRegenerate}
               disabled={regenerating}
               title="Regenerate this scene"
               aria-label="Regenerate this scene"
             >
-              <RefreshCw className={cn("h-3.5 w-3.5", regenerating && "animate-spin text-brand")} />
+              <RefreshCw className={cn("h-3.5 w-3.5", regenerating && "animate-spin text-primary")} />
             </Button>
           )}
           <Button

@@ -24,8 +24,8 @@ export default function LabIndex() {
           <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {labs.map((l) => (
               <li key={l.id}>
-                <Link href={"/app/lab/" + l.id} className="group flex h-full flex-col rounded-xl bg-card p-4 elev-1 transition-shadow hover:elev-2">
-                  <span className="text-sm font-medium">{l.title}</span>
+                <Link href={"/app/lab/" + l.id} className="group flex h-full flex-col rounded-xl bg-card p-4 elev-1 transition-colors hover:bg-accent">
+                  <span className="t-h3">{l.title}</span>
                   <span className="mt-1 flex-1 text-sm leading-relaxed text-muted-foreground">{l.question}</span>
                   <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary">
                     Open <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />

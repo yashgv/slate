@@ -33,7 +33,7 @@ export function ExplorePanel({ plan, scene, onPick }: { plan: Plan; scene: Scene
 
       {others.length > 0 && (
         <div>
-          <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+          <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">
             {scene.interactive ? "Also explorable" : "Explorable scenes"}
           </p>
           <ul className="space-y-1">

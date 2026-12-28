@@ -7,7 +7,7 @@
  */
 import { freeVars } from "@/lib/math/evaluate";
 import type { Node } from "@/lib/math/parse";
-import { add, diff, mul, neg, num, outerDerivative, pow, pretty, simplify, sub, toLatex } from "@/lib/math/symbolic";
+import { add, diff, mul, neg, num, outerDerivative, pow, pretty, simplify, sub, sym, toLatex, toPoly, type Poly } from "@/lib/math/symbolic";
 import type { Task } from "./input";
 
 export type Candidate = { id: string; node: Node };
@@ -34,6 +34,8 @@ export const OBJECTIVES: Record<string, string> = {
   "power-rule": "Differentiating powers",
   derivative: "Differentiation",
   substitution: "Substituting values",
+  "linear-equation": "Solving linear equations",
+  fractions: "Working with fractions",
 };
 
 // ---------------------------------------------------------------------------
@@ -117,8 +119,20 @@ export function candidates(task: Task): Candidate[] {
     }
     if (bp && bp.n === 3) out.push({ id: "missing-middle-terms", node: add(pow(bp.a, num(3)), pow(bp.b, num(3))) });
     const ps = productOfSums(e);
-    if (ps) out.push({ id: "first-and-last-only", node: add(mul(ps.a, ps.c), mul(ps.b, ps.d)) });
+    if (ps) {
+      const ends = [mul(ps.a, ps.c), mul(ps.b, ps.d)];
+      const middle = add(mul(ps.a, ps.d), mul(ps.b, ps.c));
+      out.push({ id: "first-and-last-only", node: add(ends[0], ends[1]) });
+      out.push({ id: "brackets-last-sign", node: add(add(ends[0], middle), neg(ends[1])) });
+      out.push({ id: "brackets-middle-sign", node: add(add(ends[0], neg(middle)), ends[1]) });
+    }
+    if (!bp && !ps) {
+      for (const bad of badBrackets(e)) out.push(bad);
+      const l = line(e, v);
+      if (l) out.push({ id: "unlike-terms", node: mul(num(l.a + l.b), sym(v)) });
+    }
   }
+  if (task.kind === "factor") out.push(...badFactors(e, v));
   if (task.kind === "evaluate" && task.at) {
     // A negative value put in without brackets: (-2)^2 read as -(2^2).
     const naive = bracketless(e, task.at);
@@ -148,6 +162,87 @@ export function candidates(task: Task): Candidate[] {
     if (term.p.k === "bin" && term.p.op === "^" && term.p.a.k === "sym" && term.p.a.name === v && term.p.b.k === "num") {
       out.push({ id: "power-not-reduced", node: mul(num(term.k * term.p.b.v), term.p) });
       out.push({ id: "power-coefficient-dropped", node: mul(num(term.k), pow(term.p.a, num(term.p.b.v - 1))) });
+    } else out.push(...badTerms(e, v));
+  }
+  return out;
+}
+
+const poly = (n: Node): Poly | null => {
+  try {
+    return toPoly(n);
+  } catch {
+    return null;
+  }
+};
+
+/** a x + b with both parts present, or null. */
+function line(n: Node, v: string): { a: number; b: number } | null {
+  const p = poly(n);
+  return p && p.size === 2 && p.get(v) && p.get("") ? { a: p.get(v)!, b: p.get("")! } : null;
+}
+
+/** x^2 + bx + c split into brackets that don't give it back: signs swapped, or the wrong pair of factors. */
+function badFactors(e: Node, v: string): Candidate[] {
+  const p = poly(e);
+  const [a, b, c] = p ? [p.get(v + "^2") ?? 0, p.get(v) ?? 0, p.get("") ?? 0] : [0, 0, 0];
+  if (!p || a !== 1 || !c || ![b, c].every(Number.isInteger) || Math.abs(c) > 400 || [...p.keys()].some((k) => !["", v, v + "^2"].includes(k))) return [];
+  const out: Candidate[] = [];
+  for (let m = 1; m <= Math.abs(c); m++) {
+    if (c % m) continue;
+    for (const s of [m, -m]) {
+      const t = c / s;
+      if (s + t === b) continue;
+      out.push({ id: s + t === -b ? "factor-signs" : "factor-pair", node: mul(add(sym(v), num(s)), add(sym(v), num(t))) });
+    }
+  }
+  return out;
+}
+
+/** A sum of powers differentiated with the same slip in every term, or with its constant left in. */
+function badTerms(e: Node, v: string): Candidate[] {
+  const p = poly(e);
+  if (!p || p.size < 2) return [];
+  const terms = [...p.entries()].map(([k, c]) => ({ c, n: k === "" ? 0 : k === v ? 1 : k.startsWith(v + "^") ? Number(k.slice(v.length + 1)) : NaN }));
+  if (terms.some((t) => !Number.isInteger(t.n)) || !terms.some((t) => t.n > 1)) return [];
+  const sum = (f: (t: { c: number; n: number }) => Node) => terms.map(f).reduce((x, y) => add(x, y));
+  const x = sym(v);
+  const right = (t: { c: number; n: number }) => (t.n === 0 ? num(0) : mul(num(t.c * t.n), pow(x, num(t.n - 1))));
+  const out: Candidate[] = [
+    { id: "power-not-reduced", node: sum((t) => (t.n > 1 ? mul(num(t.c * t.n), pow(x, num(t.n))) : right(t))) },
+    { id: "power-coefficient-dropped", node: sum((t) => (t.n > 1 ? mul(num(t.c), pow(x, num(t.n - 1))) : right(t))) },
+  ];
+  if (terms.some((t) => t.n === 0)) out.push({ id: "constant-kept", node: sum((t) => (t.n === 0 ? num(t.c) : right(t))) });
+  if (terms.some((t) => t.n === 1)) out.push({ id: "linear-term-kept", node: sum((t) => (t.n === 1 ? mul(num(t.c), x) : right(t))) });
+  return out;
+}
+
+/** Every way of opening one bracket wrongly inside an expression. */
+export function badBrackets(n: Node, negative = false): { id: string; node: Node }[] {
+  const out: { id: string; node: Node }[] = [];
+  const terms = (s: Node): [Node, Node] | null => (s.k === "bin" && s.op === "+" ? [s.a, s.b] : s.k === "bin" && s.op === "-" ? [s.a, neg(s.b)] : null);
+  if (n.k === "neg") {
+    const t = terms(n.a);
+    if (t) out.push({ id: "distributed-sign", node: add(neg(t[0]), t[1]) });
+    out.push(...badBrackets(n.a, !negative).map((c) => ({ ...c, node: neg(c.node) })));
+  }
+  if (n.k === "bin") {
+    if (n.op === "*") {
+      const [k, s] = n.a.k === "num" || (n.a.k === "neg" && n.a.a.k === "num") ? [n.a, n.b] : [n.b, n.a];
+      const t = terms(s);
+      const value = k.k === "num" ? k.v : k.k === "neg" && k.a.k === "num" ? -k.a.v : null;
+      if (t && value !== null) {
+        out.push({ id: "distributed-first-only", node: add(mul(num(value), t[0]), t[1]) });
+        if (negative !== value < 0) out.push({ id: "distributed-sign", node: add(mul(num(value), t[0]), neg(mul(num(value), t[1]))) });
+      }
+    }
+    if (n.op === "-") {
+      const t = terms(n.b);
+      if (t) out.push({ id: "distributed-sign", node: add({ ...n, b: t[0] }, t[1]) });
+    }
+    const flip = n.op === "-" ? !negative : negative;
+    if (n.op === "+" || n.op === "-") {
+      out.push(...badBrackets(n.a, negative).map((c) => ({ ...c, node: { ...n, a: c.node } })));
+      out.push(...badBrackets(n.b, flip).map((c) => ({ ...c, node: { ...n, b: c.node } })));
     }
   }
   return out;
@@ -249,6 +344,29 @@ const power: Omit<Misconception, "id" | "title" | "summary"> = {
   hints: () => ["Bring the exponent down in front.", "Then reduce the exponent by one."],
 };
 
+const collect: Omit<Misconception, "id" | "title" | "summary"> = {
+  objective: "simplify",
+  intuitive: () => ["$2(x + 3)$ is two lots of $x + 3$: that's two $x$'s and two $3$'s. Everything in the bracket gets counted."],
+  visual: (t) => `Slide $${t.v}$: a correct simplification has the same value as the original everywhere. The gap shows what your step changed.`,
+  formal: () => ["Distributive law: $a(b + c) = ab + ac$. Like terms are collected by $ax + bx = (a + b)x$."],
+  hints: () => ["Open the brackets first.", "Then collect like terms."],
+};
+
+const factoring: Omit<Misconception, "id" | "title" | "summary"> = {
+  objective: "factor-quadratic",
+  intuitive: (t) => ["Factoring runs expanding backwards. Multiply your brackets out: do you get back what you started with?", `The brackets that do are $${t.answer}$.`],
+  visual: () => "Slide along: the two curves agree only when the brackets multiply back to the original.",
+  formal: () => ["$(x + m)(x + n) = x^2 + (m + n)x + mn$, so $m + n$ must match the middle number and $mn$ the last."],
+  hints: () => ["List the pairs of numbers that multiply to the last term, signs included.", "Which pair adds to the number in front of the letter?"],
+};
+
+const fourProducts = {
+  objective: "expand-product",
+  intuitive: (t: Record<string, string>) => [`$${t.problem}$ makes four products. The sign in front of a number belongs to it, so it goes into every product that number is in.`],
+  formal: () => ["By the distributive law, $(a+b)(c+d) = ac + ad + bc + bd$, where $b$ and $d$ include their signs."],
+  hints: () => ["Write out all four products, with signs, before collecting.", "What sign do you get when you multiply the two numbers at the end?"],
+};
+
 export const CATALOGUE: Record<string, Misconception> = {
   "missing-cross-term": {
     ...square, id: "missing-cross-term", title: "Missing the cross term",
@@ -289,6 +407,14 @@ export const CATALOGUE: Record<string, Misconception> = {
     intuitive: (t) => [`$${t.problem}$ is a rectangle split into four pieces. Each piece is one term of the first bracket times one term of the second.`, `You kept two of the four pieces. The other two add up to $${t.cross}$.`],
     formal: () => ["By the distributive law, $(a+b)(c+d) = ac + ad + bc + bd$: every pairing appears once."],
     hints: () => ["Multiply the first term of the left bracket by both terms on the right, then the second term by both.", "You should get four products before collecting."],
+  },
+  "brackets-last-sign": {
+    ...square, ...fourProducts, id: "brackets-last-sign", title: "Wrong sign on the last term",
+    summary: (t) => `The last term is $(${t.p}) \\cdot (${t.q}) = ${t.last}$. Each number takes its sign with it: two minuses make a plus, and one minus makes a minus.`,
+  },
+  "brackets-middle-sign": {
+    ...square, ...fourProducts, id: "brackets-middle-sign", title: "Wrong sign on the middle term",
+    summary: (t) => `The outer and inner products add up to $${t.cross}$. Each one keeps the sign of the number in it.`,
   },
   "forgot-inner-derivative": {
     ...chain, id: "forgot-inner-derivative", title: "Forgot to multiply by the inside's derivative",
@@ -346,6 +472,43 @@ export const CATALOGUE: Record<string, Misconception> = {
     ...productRule, id: "product-rule-half", title: "Only half of the product rule",
     summary: () => "You have one of the two terms. The product rule is $f'g + fg'$: each factor takes its turn being differentiated.",
   },
+  "distributed-first-only": {
+    ...collect, id: "distributed-first-only", title: "Multiplied only the first term in the bracket",
+    summary: () => "The number outside multiplies everything inside the bracket, not just the first term: $a(b + c) = ab + ac$.",
+    hints: () => ["How many terms are inside the bracket?", "Multiply each of them by the number outside."],
+  },
+  "distributed-sign": {
+    ...collect, id: "distributed-sign", title: "Missed a sign change when opening the bracket",
+    summary: () => "A negative outside the bracket changes the sign of every term inside, including the second one.",
+    hints: () => ["What is the sign of the number outside the bracket?", "Multiply it by each term in turn, sign included."],
+  },
+  "unlike-terms": {
+    ...collect, id: "unlike-terms", title: "Added terms that aren't alike",
+    summary: (t) => `A number and a multiple of $${t.v}$ can't be joined into one term. The answer keeps both parts: $${t.answer}$.`,
+    intuitive: () => ["Three apples and four oranges aren't seven apples. $3x + 4$ is already as short as it gets."],
+    hints: (t) => [`Which terms have $${t.v}$ in them, and which are plain numbers?`, "Only add terms of the same kind."],
+  },
+  "factor-signs": {
+    ...factoring, id: "factor-signs", title: "Right numbers, wrong signs",
+    summary: (t) => `The two numbers multiply correctly, but their signs are swapped, so the middle term comes out negated. It is $${t.answer}$.`,
+  },
+  "factor-pair": {
+    ...factoring, id: "factor-pair", title: "The two numbers multiply but don't add",
+    summary: (t) => `Those two numbers multiply to the last term, but they also have to add to the number in front of $${t.v}$.`,
+  },
+  "constant-kept": {
+    ...power, objective: "derivative", id: "constant-kept", title: "Kept the constant",
+    summary: (t) => `A constant never changes, so its rate of change is $0$ and it disappears: the derivative is $${t.answer}$.`,
+    intuitive: () => ["Adding a number lifts the whole curve up. It doesn't make it any steeper."],
+    formal: () => ["$\\dfrac{d}{dx}\\left(f(x) + c\\right) = f'(x)$."],
+    hints: () => ["How fast does a plain number change?", "Differentiate each term separately."],
+  },
+  "linear-term-kept": {
+    ...power, objective: "derivative", id: "linear-term-kept", title: "Left the single-power term unchanged",
+    summary: (t) => `A term like $5${t.v}$ is a straight line with a constant slope, so it becomes just the number in front: the derivative is $${t.answer}$.`,
+    intuitive: () => ["$5x$ climbs $5$ for every step of $1$, wherever you are. Its slope is $5$."],
+    hints: () => ["What is the slope of the line $y = 5x$?", "Differentiate each term separately."],
+  },
 };
 
 /** The LaTeX pieces the explanations need, computed from the task. */
@@ -365,6 +528,9 @@ export function pieces(task: Task, answer: Node): Record<string, string> {
   const ps = productOfSums(e);
   if (ps) {
     t.cross = toLatex(pretty(add(mul(ps.a, ps.d), mul(ps.b, ps.c))));
+    t.p = toLatex(simplify(ps.b));
+    t.q = toLatex(simplify(ps.d));
+    t.last = toLatex(pretty(mul(ps.b, ps.d)));
   }
   const neg0 = Object.values(task.at ?? {}).find((x) => x < 0);
   if (neg0 !== undefined) {

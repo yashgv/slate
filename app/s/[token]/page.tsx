@@ -42,9 +42,9 @@ export default async function SharedPage({ params }: Props) {
   const { topic } = describe(v.diagnosis);
   return (
     <div className="min-h-screen">
-      <header className="border-b border-border bg-background/70 backdrop-blur">
+      <header className="border-b border-border bg-background">
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4 sm:px-6">
-          <Link href="/" aria-label="Slate home"><Lockup uid="share" /></Link>
+          <Link href="/" aria-label="Slate home"><Lockup /></Link>
           <span className="text-border" aria-hidden="true">/</span>
           <span className="truncate text-sm text-muted-foreground">{topic}</span>
           <Button asChild size="sm" variant="ghost" className="ml-auto"><Link href="/app">Check your own working</Link></Button>

@@ -44,11 +44,12 @@ be shared and embedded.
 
 - No handwriting or photo input to Trace yet. Photomath, Wolfram|Alpha, ChatGPT
   and OpenEduCat accept photos.
-- Narrow scope: expansion, factoring, simplification, substitution and
-  derivatives. Wolfram|Alpha and Photomath cover far more of school and
+- Narrow scope: fractions, linear equations, expansion, factoring, simplification,
+  substitution and derivatives. Wolfram|Alpha and Photomath cover far more of school and
   university maths.
 - No authored course path like Brilliant's or Khan Academy's.
-- No teacher dashboard or class view, which Desmos and Khanmigo offer.
+- The classroom warm-up is new and unproven with real classes; Desmos and Khanmigo have
+  established teacher tools.
 
 ## Sources
 

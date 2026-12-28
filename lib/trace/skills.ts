@@ -15,8 +15,10 @@
 import { OBJECTIVES } from "./misconceptions";
 
 export const SKILLS: Record<string, { title: string; prerequisites: string[]; area: "algebra" | "calculus" }> = {
+  fractions: { title: OBJECTIVES.fractions, prerequisites: [], area: "algebra" },
   substitution: { title: OBJECTIVES.substitution, prerequisites: [], area: "algebra" },
   simplify: { title: OBJECTIVES.simplify, prerequisites: [], area: "algebra" },
+  "linear-equation": { title: OBJECTIVES["linear-equation"], prerequisites: ["simplify"], area: "algebra" },
   "expand-product": { title: OBJECTIVES["expand-product"], prerequisites: [], area: "algebra" },
   "expand-square": { title: OBJECTIVES["expand-square"], prerequisites: ["expand-product"], area: "algebra" },
   "factor-quadratic": { title: OBJECTIVES["factor-quadratic"], prerequisites: ["expand-product"], area: "algebra" },

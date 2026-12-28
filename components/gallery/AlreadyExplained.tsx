@@ -51,7 +51,7 @@ export function AlreadyExplained({ prompt }: { prompt: string }) {
             >
               <Play className="h-3.5 w-3.5 shrink-0 fill-current text-primary" />
               <span className="truncate">{i.title}</span>
-              <span className="shrink-0 text-[11px] text-muted-foreground">
+              <span className="shrink-0 text-xs text-muted-foreground">
                 {i.domainName}
                 {i.duration != null && " · " + formatTime(i.duration)}
               </span>

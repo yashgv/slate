@@ -2,6 +2,11 @@
 
 Ranked by how much each makes Slate useful to many people at once.
 
+**Now: the classroom pilot.** Three teachers, two weeks. It works if at least two run three or
+more warm-ups a week without being reminded (`classroom.teachersThreePlusThisWeek` in
+`/api/metrics`). If they don't, fix the routine before adding anything below. If they do, the
+next topics are quadratic and simultaneous equations, then photos of handwritten work.
+
 1. **Model budget guard + bring-your-own key.** The shared OpenRouter free tier is about
    50 requests a day for the whole site and a video takes 8 to 25. Add a site-wide daily
    budget, a per-person daily video quota, and an optional personal OpenRouter key in
@@ -14,6 +19,5 @@ Ranked by how much each makes Slate useful to many people at once.
    synced to storyboard beats; WebVTT captions; other languages.
 5. **Interactive-first playback.** Play the storyboard live in the browser while the
    Manim video renders, so nobody waits on the render queue.
-6. **Classroom mode.** A teacher shares a collection code and sees which named
-   misconceptions the class hits most.
+6. **Classroom mode.** Built: see README, Classroom.
 7. **Due today.** A five-minute review drawn from the practice ledger (no streaks).

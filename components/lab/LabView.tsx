@@ -192,12 +192,12 @@ function Predict({ labId }: { labId: string }) {
             {verdict.correct ? (tries === 1 ? "Right, first time." : "Right.") : "Not quite. The run says otherwise:"}
           </p>
           <p className="mt-1 text-muted-foreground">{verdict.explanation}</p>
-          <button type="button" onClick={load} className="mt-2 text-sm font-medium text-primary hover:underline">
+          <button type="button" onClick={load} className="mt-2 text-sm font-medium text-primary underline decoration-brand decoration-2 underline-offset-4 hover:decoration-current">
             Another question
           </button>
         </div>
       )}
-      <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">Answers are computed from the experiment itself. A first try counts towards your progress.</p>
+      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Answers are computed from the experiment itself. A first try counts towards your progress.</p>
     </div>
   );
 }

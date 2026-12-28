@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { errorResponse, principal } from "@/lib/access";
 import { deleteAccount, SESSION_COOKIE, signOut } from "@/lib/auth";
+import { deleteAllClassData, exportClassData } from "@/lib/class/store";
 import { deleteAllFor, exportFor } from "@/lib/library";
 import { cancel } from "@/lib/pipeline";
 import { revokeAll } from "@/lib/shares";
@@ -23,6 +24,7 @@ export async function GET() {
         account: p.user ? { email: p.user.email, name: p.user.name, createdAt: p.user.createdAt } : null,
         lessons: lessons.filter(Boolean),
         traces: own,
+        classes: exportClassData(p.ownerIds),
         ...exportFor(p.ownerIds),
       },
       null,
@@ -37,7 +39,7 @@ export async function GET() {
 }
 
 /**
- * Delete every lesson, trace, collection and practice record, and revoke every
+ * Delete every lesson, trace, collection, class and practice record, and revoke every
  * share link. With ?account=1 the account itself goes too. Cannot be undone.
  */
 export async function DELETE(req: Request) {
@@ -49,6 +51,7 @@ export async function DELETE(req: Request) {
       await store.remove(s.id);
     }
     await traces.removeAllFor(p.ownerIds);
+    deleteAllClassData(p.ownerIds);
     deleteAllFor(p.ownerIds, p.user?.id ?? null);
     const res = NextResponse.json({ ok: true });
     if (p.user && new URL(req.url).searchParams.has("account")) {

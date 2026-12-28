@@ -88,7 +88,7 @@ export function ShareDialog({ base, onClose, onChange }: { base: string; onClose
   const inactive = (links ?? []).filter((l) => !l.active).slice(0, 5);
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-foreground/30 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-foreground/30 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="share-h" className="w-full max-w-lg rounded-2xl bg-popover p-5 elev-2 outline-none">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -138,7 +138,7 @@ export function ShareDialog({ base, onClose, onChange }: { base: string; onClose
                 {l.mode === "public" ? <Globe className="h-3.5 w-3.5 shrink-0 text-primary" /> : <Link2 className="h-3.5 w-3.5 shrink-0 text-primary" />}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-mono text-xs">{l.path}</span>
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="text-xs text-muted-foreground">
                     {l.views} view{l.views === 1 ? "" : "s"} · {l.expiresAt ? "expires " + new Date(l.expiresAt).toLocaleDateString() : "no expiry"}
                   </span>
                 </span>

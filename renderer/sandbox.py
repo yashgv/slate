@@ -14,9 +14,9 @@ from __future__ import annotations
 import ast
 from dataclasses import dataclass
 
-# motionkit is our own toolkit, copied next to the script; it only imports
-# manim/numpy/math and pins its star-export with __all__.
-ALLOWED_IMPORT_ROOTS = {"manim", "numpy", "math", "motionkit"}
+# motionkit, picturekit, atlas and diagrams are our own toolkits, copied next to the script; they
+# only import manim/numpy/math and pin their star-exports with __all__.
+ALLOWED_IMPORT_ROOTS = {"manim", "numpy", "math", "motionkit", "picturekit", "atlas", "diagrams"}
 
 # Builtins that let generated code escape the sandbox or read the filesystem.
 BANNED_CALLS = {
@@ -52,6 +52,7 @@ BANNED_ATTRS = {
 }
 
 # Manim APIs that touch the filesystem, the network or external binaries.
+# (SVG art is reached through motionkit's prop(name), which only opens our own files.)
 BANNED_MANIM = {
     "SVGMobject",
     "ImageMobject",

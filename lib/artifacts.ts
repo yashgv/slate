@@ -27,11 +27,11 @@ import { DATA_DIR } from "./store";
  */
 export const VERSIONS = {
   /** Storyboard generation (prompt assembly, the brief step, post-processing). */
-  plan: 2,
+  plan: 8,
   /** Model-written scene code (prompts, normalisation). */
   code: 1,
   /** Scenes compiled from trusted templates (lib/templates.ts). */
-  template: 1,
+  template: 6,
 } as const;
 
 const CACHE_DIR = path.join(DATA_DIR, "cache");

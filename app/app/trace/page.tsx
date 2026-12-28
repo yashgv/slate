@@ -40,14 +40,14 @@ function TraceHome() {
         <div className="rounded-xl bg-card p-4 elev-1">
           <h2 id="scope-h" className="t-h3">Checked today</h2>
           <p className="mt-1.5 leading-relaxed text-muted-foreground">
-            Expanding and factoring (exact), simplifying (exact for polynomials, sampled otherwise), substituting values (exact arithmetic), and
+            Expanding and factoring (exact), simplifying (exact for polynomials, sampled otherwise), fractions, linear equations and substituting values (exact arithmetic), and
             derivatives by the power, product and chain rules (symbolic, compared at many points).
           </p>
         </div>
         <div className="rounded-xl bg-card p-4 elev-1">
           <h3 className="t-h3">Not checked yet</h3>
           <p className="mt-1.5 leading-relaxed text-muted-foreground">
-            Integration, solving equations, limits, proofs, linear algebra, and anything outside mathematics. Slate says so instead of guessing, and can
+            Integration, quadratic and simultaneous equations, limits, proofs, linear algebra, and anything outside mathematics. Slate says so instead of guessing, and can
             explain the topic as a lesson instead.
           </p>
         </div>

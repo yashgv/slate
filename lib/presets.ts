@@ -18,9 +18,10 @@ export type Preset = {
 export const PRESETS: Record<RenderOptions["preset"], Preset> = {
   slate: {
     label: "Slate",
-    background: "#0f141a",
-    palette: ["#7dd3fc", "#fbbf24", "#f472b6", "#4ade80"],
-    mood: "Deep slate with sky-blue, amber, pink and green. Crisp, modern and calm: clean strokes, soft glow on the one thing that matters, generous negative space.",
+    // The brand's own colours; motionkit draws this background flat (no glow, no vignette).
+    background: "#152c2e",
+    palette: ["#ffcb1f", "#7ccbea", "#ff8a70", "#4fc68d"],
+    mood: "Flat slate with bold yellow, sky, coral and green. Solid shapes, thick clean strokes, no glow and no gradients, generous empty space.",
   },
   "3blue1brown": {
     label: "3Blue1Brown",

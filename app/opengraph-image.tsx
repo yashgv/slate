@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { BRAND } from "@/lib/brand";
 
@@ -5,29 +7,26 @@ export const alt = "Slate: " + BRAND.tagline;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-/** The share card: the mark at poster size (two frames meeting in one insight) and the promise. */
-export default function OpenGraphImage() {
+// Drawn once, when the site is built.
+export const dynamic = "force-static";
+
+/** The share card: the promise, and the slipped dot at poster size. */
+export default async function OpenGraphImage() {
+  const gabarito = await readFile(join(process.cwd(), "assets/fonts/Gabarito-ExtraBold.ttf"));
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", background: "#F7F8FC", position: "relative" }}>
+      <div style={{ width: "100%", height: "100%", display: "flex", background: "#FFCB1F", color: "#152C2E", fontFamily: "Gabarito", position: "relative" }}>
         <svg width="1200" height="630" viewBox="0 0 1200 630" style={{ position: "absolute", inset: 0 }}>
-          <defs>
-            <linearGradient id="m" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#715BFF" />
-              <stop offset="1" stopColor="#41C9D9" />
-            </linearGradient>
-          </defs>
-          <rect x="760" y="120" width="250" height="250" rx="62" fill="none" stroke="#715BFF" strokeWidth="26" />
-          <rect x="880" y="240" width="250" height="250" rx="62" fill="none" stroke="#41C9D9" strokeWidth="26" />
-          <path d="M880 302 a62 62 0 0 1 62 -62 h68 v68 a62 62 0 0 1 -62 62 h-68 z" fill="url(#m)" />
+          <path d="M985 45a180 180 0 0 0 0 360z" fill="#152C2E" />
+          <path d="M984 225a180 180 0 0 1 0 360z" fill="#152C2E" />
         </svg>
-        <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", padding: "0 80px", width: 700, color: "#172033" }}>
-          <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: -1.5 }}>Slate</div>
-          <div style={{ fontSize: 66, fontWeight: 700, lineHeight: 1.04, marginTop: 28, letterSpacing: -2.5 }}>{BRAND.tagline}</div>
-          <div style={{ fontSize: 26, lineHeight: 1.4, marginTop: 26, color: "#5F6880" }}>{BRAND.short}</div>
+        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "64px 72px", width: 790 }}>
+          <div style={{ fontSize: 50, fontWeight: 800, letterSpacing: -1.5 }}>Slate</div>
+          <div style={{ fontSize: 84, fontWeight: 800, lineHeight: 0.95, letterSpacing: -2.5 }}>{BRAND.tagline}</div>
+          <div style={{ fontSize: 27, lineHeight: 1.35, width: 600 }}>{BRAND.short}</div>
         </div>
       </div>
     ),
-    size,
+    { ...size, fonts: [{ name: "Gabarito", data: gabarito, weight: 800 }] },
   );
 }

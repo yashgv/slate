@@ -97,7 +97,7 @@ export default function PracticePage() {
                     </ul>
                   </details>
                   {lab && (
-                    <Link href={"/app/lab/" + lab.id} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+                    <Link href={"/app/lab/" + lab.id} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary underline decoration-brand decoration-2 underline-offset-4 hover:decoration-current">
                       Practise in the lab <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   )}

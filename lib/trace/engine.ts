@@ -21,6 +21,7 @@ import {
   add, diff, equivalent, monomialNode, mul, num, polyDiff, polyEqual, polyToNode, pow, pretty, simplify, sub, sym, toLatex, toPlain, toPoly, valueAt,
   type Poly,
 } from "@/lib/math/symbolic";
+import { diagnoseExact, exactWrongAnswers } from "./exact";
 import { Ambiguous, detectTask, readExpression, splitWorking, type Task } from "./input";
 import {
   binomialPower, CATALOGUE, candidates, composition, OBJECTIVES, outerAt, pieces, product, productOfSums,
@@ -36,6 +37,9 @@ type Read = { raw: string; label: string | null; node: Node | null; error: strin
 /** Diagnose a learner's attempt. Pure and synchronous: safe in the browser. */
 export function diagnose(input: TraceInput, opts: { seed?: number } = {}): Diagnosis {
   const started = Date.now();
+  // Linear equations and fractions have a checker of their own (exact fractions, whole equations as steps).
+  const exact = diagnoseExact({ problem: input.problem, attempt: input.attempt ?? "" }, opts.seed ?? hashSeed(input.problem + input.attempt));
+  if (exact) return finish(exact, started);
   const raw = splitWorking(input.attempt ?? "");
   const detected = detectTask(input.problem, raw.length > 0);
 
@@ -44,7 +48,7 @@ export function diagnose(input: TraceInput, opts: { seed?: number } = {}): Diagn
     if (detected.reason === "unsupported") {
       return finish({
         ...base, status: "unsupported",
-        evidence: ["Trace checks expansions, factoring, simplification, substitution and derivatives today. This looks like " + detected.topic + "."],
+        evidence: ["Trace checks fractions, linear equations, expansions, factoring, simplification, substitution and derivatives today. This looks like " + detected.topic + "."],
         next: { action: "lesson", text: "Build an animated lesson on it instead: Slate will storyboard it and check what it can." },
       }, started);
     }
@@ -793,6 +797,17 @@ export type PracticeResult = {
 
 /** Check a practice answer. Deterministic; the same function the share page uses. */
 export function checkPractice(practice: Pick<Practice, "problem" | "answer">, answer: string): PracticeResult {
+  const exact = diagnoseExact({ problem: practice.problem, attempt: answer }, 1);
+  if (exact) {
+    const line = exact.firstError !== null ? exact.steps[exact.firstError] : exact.steps[exact.steps.length - 1];
+    return {
+      correct: exact.status === "correct",
+      feedback: exact.status === "correct" ? "Correct: $" + (line?.latex ?? "") + "$."
+        : exact.misconception?.summary ?? exact.clarification?.question ?? exact.evidence[0] ?? line?.detail ?? "Not quite yet.",
+      misconception: exact.misconception ? { id: exact.misconception.id, title: exact.misconception.title } : null,
+      readAs: line?.latex ?? null,
+    };
+  }
   const d = detectTask(practice.problem, false);
   if (!d.ok) return { correct: false, feedback: "This practice problem could not be read.", misconception: null, readAs: null };
   let node: Node;
@@ -818,6 +833,32 @@ export function checkPractice(practice: Pick<Practice, "problem" | "answer">, an
   }
   const diffs = differences(task, node, expected);
   return { correct: false, feedback: diffs[0] ?? "Not quite: that isn't equal to the answer.", misconception: null, readAs };
+}
+
+/**
+ * The mistakes Slate would recognise on this problem, each with the wrong
+ * answer it leads to. Every entry was confirmed by running the checker on
+ * that answer, so this never promises a diagnosis Slate would not make.
+ */
+export function possibleMistakes(problem: string): { id: string; title: string; answer: string }[] {
+  let answers = exactWrongAnswers(problem);
+  if (!answers) {
+    const d = detectTask(problem, true);
+    if (!d.ok) return [];
+    answers = candidates(d.task).flatMap((c) => {
+      try {
+        return [d.task.kind === "evaluate" ? fmt(valueAt(c.node, {})) : toPlain(pretty(c.node))];
+      } catch {
+        return [];
+      }
+    });
+  }
+  const out = new Map<string, { id: string; title: string; answer: string }>();
+  for (const answer of answers) {
+    const m = diagnose({ problem, attempt: answer, confusing: "", note: "" }, { seed: 1 }).misconception;
+    if (m && !out.has(m.id)) out.set(m.id, { id: m.id, title: m.title, answer });
+  }
+  return [...out.values()];
 }
 
 void sub;

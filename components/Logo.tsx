@@ -1,45 +1,29 @@
 import { cn } from "@/lib/utils";
 
 /**
- * The Slate mark: two frames, violet and cyan, converging. Where they overlap
- * is a solid square: two views of an idea meeting in one insight. It reads at
- * 16px (two outlines and a block) and needs no gradient to survive mono.
- *
- * `uid` keeps the gradient id unique when the mark appears more than once on
- * a page (nav and footer).
+ * The Slate mark: a dot that slipped. Cut a whole dot down the middle, move
+ * one half by a step, and it is both a mistake and an S. Point at it and it
+ * puts itself right (.mark in globals.css). One colour, always the text's own.
  */
-export function LogoMark({ className, uid = "m", mono = false }: { className?: string; uid?: string; mono?: boolean }) {
-  const meet = "slate-meet-" + uid;
-  const a = mono ? "currentColor" : "hsl(var(--brand))";
-  const b = mono ? "currentColor" : "hsl(var(--cyan-fill))";
+export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" className={cn("h-8 w-8", className)} aria-hidden="true">
-      <defs>
-        <linearGradient id={meet} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor={a} />
-          <stop offset="1" stopColor={b} />
-        </linearGradient>
-      </defs>
-      {/* Frame one, upper left. */}
-      <rect x="3" y="3" width="17.5" height="17.5" rx="4.5" fill="none" stroke={a} strokeWidth="2.4" />
-      {/* Frame two, lower right. */}
-      <rect x="11.5" y="11.5" width="17.5" height="17.5" rx="4.5" fill="none" stroke={b} strokeWidth="2.4" />
-      {/* Where they meet. */}
-      <path d="M11.5 16 a4.5 4.5 0 0 1 4.5 -4.5 h4.5 v4.5 a4.5 4.5 0 0 1 -4.5 4.5 h-4.5 z" fill={`url(#${meet})`} />
+    <svg viewBox="6.5 2 19 28" className={cn("mark h-8 w-auto", className)} fill="currentColor" aria-hidden="true">
+      <path d="M16.2 2.5a9 9 0 0 0 0 18z" />
+      <path d="M15.8 11.5a9 9 0 0 1 0 18z" />
     </svg>
   );
 }
 
 export function Wordmark({ className }: { className?: string }) {
-  return <span className={cn("text-[18px] font-semibold tracking-[-0.03em] text-foreground", className)}>Slate</span>;
+  return <span className={cn("font-display text-[23px] font-extrabold leading-none tracking-[-0.035em]", className)}>Slate</span>;
 }
 
 /** Mark and wordmark together: the default way the brand appears. */
-export function Lockup({ className, uid, size = "md" }: { className?: string; uid?: string; size?: "md" | "lg" }) {
+export function Lockup({ className, size = "md" }: { className?: string; size?: "md" | "lg" }) {
   return (
-    <span className={cn("inline-flex items-center", size === "lg" ? "gap-3" : "gap-2", className)}>
-      <LogoMark uid={uid} className={size === "lg" ? "h-10 w-10" : "h-6 w-6"} />
-      <Wordmark className={size === "lg" ? "text-[30px]" : undefined} />
+    <span className={cn("lockup inline-flex items-center text-foreground", size === "lg" ? "gap-3" : "gap-2", className)}>
+      <LogoMark className={size === "lg" ? "h-12" : "h-7"} />
+      <Wordmark className={size === "lg" ? "text-[42px]" : undefined} />
     </span>
   );
 }

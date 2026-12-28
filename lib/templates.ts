@@ -13,6 +13,8 @@
  *   descent     gradient descent stepping down y = f(x) (from `interactive`)
  *   sort        a sorting algorithm on an array, step by step (from `interactive`)
  *   search      BFS / DFS across a graph, visit by visit (from `interactive`)
+ *   picture     real things drawn from numbers: a balance, trains, a tank, cubes,
+ *               tiles, fraction bars, or how something works (from `picture`)
  *
  * The last three embed frames computed by lib/sim.ts, the same function the
  * browser lab steps through, so the video shows exactly the lab's trace.
@@ -29,16 +31,17 @@ import { compileInteractive, riemannSum, runDescent, runSearch, runSort, simpson
 import { circleLayout, depths, sortComplexity, type SortAlgorithm } from "./sim";
 import { evaluate, newEnv } from "./math/evaluate";
 import { parsePlain, Unsupported, type Node } from "./math/parse";
+import { validatePicture } from "./pictures";
 import { ACTIONS, type Plan, type RenderOptions, type Scene } from "./schema";
 
-export type TemplateKind = "card" | "derivation" | "graph" | "riemann" | "matrix" | "descent" | "sort" | "search";
+export type TemplateKind = "card" | "derivation" | "graph" | "riemann" | "matrix" | "descent" | "sort" | "search" | "picture";
 
 const CHROME = ["TitleCard", "Header", "Caption", "Outro", "Wait"];
 const SHOW = ["Write", "FadeIn", "FadeOut", "Reveal", "PopIn", "Create", "Indicate", "Circumscribe", "Highlight", "Sweep"];
 const DERIVE = ["Derive", "Morph", "Transform", "ReplacementTransform"];
 
 /** What each template can stand behind: every beat and object of the scene must be in its lists. */
-const COVERS: Record<TemplateKind, { actions: Set<string>; objects: Set<string> }> = {
+const COVERS: Record<Exclude<TemplateKind, "picture">, { actions: Set<string>; objects: Set<string> }> = {
   card: {
     actions: new Set([...CHROME, "Write", "FadeIn", "Reveal", "PopIn", "Indicate"]),
     objects: new Set(["Text", "VGroup"]),
@@ -83,11 +86,13 @@ export function templatesEnabled() {
 
 /** Which template can draw this scene, or why none can. */
 export function templateFor(scene: Scene): { kind: TemplateKind } | { kind: null; reason: string } {
+  // A picture draws itself from its numbers: the scene's beats and objects are not used.
+  if (scene.picture && validatePicture(scene.picture).ok) return { kind: "picture" };
   if (scene.threeD) return { kind: null, reason: "3D scene" };
   const unknown = scene.frames.find((f) => !KNOWN_ACTIONS.has(f.action));
   if (unknown) return { kind: null, reason: "unsupported action " + unknown.action };
 
-  let kind: TemplateKind;
+  let kind: Exclude<TemplateKind, "picture">;
   if (scene.interactive) {
     const v = validateInteractive(scene.interactive);
     if (!v.ok) return { kind: null, reason: "interactive model invalid: " + v.reason };
@@ -218,14 +223,17 @@ const UNICODE: Record<string, string> = {
 };
 
 export function plain(s: string): string {
-  return s
+  const side = (x: string) => (/^[\w.]+$/.test(x.trim()) ? x.trim() : "(" + x.trim() + ")");
+  const text = s
+    .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_, a, b) => side(a) + "/" + side(b))
     .replace(/\\[A-Za-z]+/g, (m) => UNICODE[m] ?? "")
-    .replace(/\^2\b/g, "²")
-    .replace(/\^3\b/g, "³")
+    .replace(/\^(?:\{(\d+)\}|(\d+))/g, (_, a, b) => [...(a ?? b)].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(d)]).join(""))
     .replace(/[$\\{}_^]/g, "")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 120);
+    .trim();
+  if (text.length <= 140) return text;
+  // Too long for the screen: stop at a word, never inside one.
+  return text.slice(0, 139).replace(/\s+\S*$/, "") + "…";
 }
 
 // ---------------------------------------------------------------------------
@@ -309,11 +317,20 @@ function notationDict(plan: Plan) {
   return "{" + plan.notation.map((n) => str(n.symbol) + ": " + str(n.color)).join(", ") + "}";
 }
 
+/**
+ * "Branch on x_2" typed as maths comes out as an italic run of letters with no
+ * spaces. Put runs of plain words into \\text{}; commands and their arguments stay.
+ */
+export function uprightWords(latex: string): string {
+  if (/\\(text|mathrm|operatorname|begin|textbf)\b/.test(latex)) return latex;
+  return latex.replace(/\\[A-Za-z]+|[A-Za-z]{3,}(?:\s+[A-Za-z]{2,})*\s*/g, (m) => (m.startsWith("\\") ? m : "\\text{" + m + "}"));
+}
+
 /** The derivation as displayed: a step starting "=" continues the first step's left side. */
 export function displayedSteps(scene: Scene): { latex: string; why: string }[] {
   const steps = scene.derivation.length >= 2
-    ? scene.derivation.map((d) => ({ latex: d.latex.trim(), why: d.why }))
-    : scene.equations.map((e) => ({ latex: e.trim(), why: "" }));
+    ? scene.derivation.map((d) => ({ latex: uprightWords(d.latex.trim()), why: d.why }))
+    : scene.equations.map((e) => ({ latex: uprightWords(e.trim()), why: "" }));
   const first = steps[0]?.latex ?? "";
   const lhs = topLevelLhs(first);
   return steps.map((s, i) => {
@@ -337,7 +354,8 @@ function topLevelLhs(latex: string): string | null {
 const has = (scene: Scene, action: string) => scene.frames.some((f) => f.action === action);
 
 function opening(plan: Plan, scene: Scene, first: boolean): string[] {
-  if (first && has(scene, "TitleCard")) {
+  // A picture starts at once: whatever beats the model listed next to it are not used.
+  if (first && !scene.picture && has(scene, "TitleCard")) {
     const sub = scene.title && scene.title !== plan.title ? scene.title : null;
     return ["self.title_card(" + str(plain(plan.title)) + (sub ? ", " + str(plain(sub)) : "") + ")"];
   }
@@ -346,7 +364,8 @@ function opening(plan: Plan, scene: Scene, first: boolean): string[] {
 
 function closing(plan: Plan, scene: Scene): string[] {
   const out: string[] = [];
-  if (has(scene, "Outro")) out.push("self.outro(" + str(plain(plan.insight || scene.goal)) + ")");
+  const last = plan.scenes[plan.scenes.length - 1]?.id === scene.id;
+  if (has(scene, "Outro") || (last && scene.picture && plan.insight)) out.push("self.outro(" + str(plain(plan.insight || forViewers(plan, scene))) + ")");
   else out.push("self.wait(1.0)");
   return out;
 }
@@ -379,13 +398,18 @@ function equationsBlock(scene: Scene, at: [number, number], width: number): stri
 // Bodies
 // ---------------------------------------------------------------------------
 
+/** A goal is often a note to whoever makes the video ("Introduce X using a recipe"). That is not for the class to read. */
+const TO_THE_MAKER = /^(to )?(introduc|show|explain|demonstrat|illustrat|visuali[sz]|describ|defin|compar|highlight|display|present|understand|learn|teach|summari[sz]|reveal|establish|connect|recap|conclud|help|see|give|set|motivat|reinforc|clarif|wrap|provid|end|open|start)(e|es|s|ing|y|ies)?\b/i;
+const forViewers = (plan: Plan, scene: Scene): string => (TO_THE_MAKER.test(scene.goal.trim()) ? scene.narration.trim() || plan.insight || scene.title || plan.title : scene.goal);
+
 function cardBody(plan: Plan, scene: Scene, first: boolean): string[] {
   if ((first && has(scene, "TitleCard")) || has(scene, "Outro")) return caption(scene);
+  const body = forViewers(plan, scene);
   return [
-    "body = Text(" + str(plain(scene.goal)) + ", font_size=34, color=THEME.ink)",
+    "body = Text(" + str(plain(body)) + ", font_size=34, color=THEME.ink)",
     "self.fit(body, margin=1.2)",
     "self.reveal(body)",
-    ...caption(scene),
+    ...(body === scene.narration.trim() ? [] : caption(scene)),
     "self.wait(1.2)",
   ];
 }
@@ -636,6 +660,8 @@ function sortBody(scene: Scene, layout: Layout): string[] {
     "self.play(LaggedStart(*[FadeIn(b, shift=UP * 0.2) for b in bars], lag_ratio=0.06), run_time=1.2)",
     "for values, active, done in FRAMES[1:]:",
     "    self.play(Transform(bars, bar_row(values, active=active, done=done, center=" + at + ")), run_time=0.22)",
+    // The count lands where the caption was.
+    ...(scene.narration.trim() ? ["self.clear_caption()"] : []),
     "summary = Text(" + str(t.comparisons + " comparisons · " + big.big) + ", font_size=28, color=THEME.ink).next_to(bars, DOWN, buff=0.6)",
     "self.play(FadeIn(summary))",
   ];
@@ -683,6 +709,13 @@ function searchBody(scene: Scene, layout: Layout): string[] {
   ];
 }
 
+function pictureBody(scene: Scene): string[] {
+  const v = validatePicture(scene.picture!, plain(scene.narration));
+  if (!v.ok) throw new Unsupported(v.reason);
+  // Imported here, not in the header, so the class can sit in a file a model wrote the top of.
+  return ["import " + v.module, v.module + "." + v.call];
+}
+
 function notationColor(plan: Plan, symbols: string[]) {
   for (const s of symbols) {
     const n = plan.notation.find((x) => x.symbol === s);
@@ -718,7 +751,8 @@ export function compileScene(plan: Plan, scene: Scene, options: RenderOptions): 
   let body: string[];
   try {
     body =
-      which.kind === "card" ? cardBody(plan, scene, first)
+      which.kind === "picture" ? pictureBody(scene)
+      : which.kind === "card" ? cardBody(plan, scene, first)
       : which.kind === "derivation" ? derivationBody(scene, layout)
       : which.kind === "graph" ? graphBody(plan, scene, layout)
       : which.kind === "riemann" ? riemannBody(plan, scene, layout)

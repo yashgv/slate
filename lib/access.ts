@@ -10,6 +10,7 @@
 import { cookies, headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { AuthError, linkOwner, ownersOf, SESSION_COOKIE, userForSession, type User } from "./auth";
+import { ClassError } from "./class/store";
 import { LESSON_ID, type Lesson } from "./lesson";
 import { log, publicError } from "./log";
 import { countView, resolveShare, type ShareLink } from "./shares";
@@ -87,7 +88,8 @@ export function noteShareView(link: ShareLink | null) {
 
 /** Uniform JSON error responses: expected errors keep their status, the rest are logged and generic. */
 export function errorResponse(e: unknown, fallback = "Request failed.") {
-  if (e instanceof HttpError || e instanceof AuthError) return NextResponse.json({ error: e.message }, { status: e.status });
+  if (e instanceof HttpError || e instanceof AuthError || e instanceof ClassError) return NextResponse.json({ error: e.message }, { status: e.status });
+  if (e instanceof SyntaxError) return NextResponse.json({ error: "Bad request." }, { status: 400 });
   if ((e as any)?.name === "ZodError") {
     return NextResponse.json({ error: "Bad request: " + (e as any).issues?.[0]?.message }, { status: 400 });
   }

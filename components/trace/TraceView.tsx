@@ -96,7 +96,7 @@ export function TraceView({ diagnosis: d, mode, practice, onCheck, onAnother, on
       {/* The working, step by step */}
       {d.steps.length > 0 && (
         <section aria-labelledby="timeline">
-          <h2 id="timeline" className="mb-2 text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">{mode === "shared" ? "The working" : "Your working, step by step"}</h2>
+          <h2 id="timeline" className="mb-2 text-xs font-medium text-muted-foreground">{mode === "shared" ? "The working" : "Your working, step by step"}</h2>
           <ol className="space-y-1.5">
             {d.steps.map((st, i) => {
               const v = VERDICT[st.verdict];
@@ -109,12 +109,12 @@ export function TraceView({ diagnosis: d, mode, practice, onCheck, onAnother, on
                     <div className="min-w-0 flex-1 overflow-x-auto scroll-thin">
                       {st.latex ? <Tex className="text-[15px]">{st.latex}</Tex> : <code className="text-sm">{st.raw}</code>}
                     </div>
-                    <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium", v.cls)}>
+                    <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium", v.cls)}>
                       <v.icon className="h-3 w-3" aria-hidden="true" /> {v.label}
                     </span>
                   </div>
                   {(isError || st.verdict === "unreadable" || st.verdict === "unverified") && st.detail && (
-                    <p className="mt-1.5 pl-8 text-[13px] text-muted-foreground"><MathText>{st.detail}</MathText></p>
+                    <p className="mt-1.5 pl-8 text-sm text-muted-foreground"><MathText>{st.detail}</MathText></p>
                   )}
                 </li>
               );
@@ -127,11 +127,11 @@ export function TraceView({ diagnosis: d, mode, practice, onCheck, onAnother, on
       {errorStep && d.expected && (
         <section aria-label="Your step and the correct one" className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-rose/30 bg-rose/[0.04] p-4">
-            <p className="text-xs font-medium uppercase tracking-[0.12em] text-rose">You wrote</p>
+            <p className="text-xs font-medium text-rose">You wrote</p>
             <div className="mt-2 overflow-x-auto scroll-thin"><Tex display>{errorStep.latex ?? "\\text{" + errorStep.raw + "}"}</Tex></div>
           </div>
           <div className="rounded-xl border border-success/30 bg-success/[0.04] p-4">
-            <p className="text-xs font-medium uppercase tracking-[0.12em] text-success">{d.task?.kind === "differentiate" ? "The derivative is" : d.task?.kind === "evaluate" ? "The value is" : "It should be"}</p>
+            <p className="text-xs font-medium text-success">{d.task?.kind === "differentiate" ? "The derivative is" : d.task?.kind === "evaluate" ? "The value is" : d.task?.kind === "solve" || d.task?.kind === "fraction" ? "The answer is" : "It should be"}</p>
             <div className="mt-2 overflow-x-auto scroll-thin"><Tex display>{d.expected.latex}</Tex></div>
           </div>
         </section>
@@ -148,7 +148,7 @@ export function TraceView({ diagnosis: d, mode, practice, onCheck, onAnother, on
       {/* Explore and explain */}
       {d.scene && (
         <section aria-labelledby="explore-h">
-          <h2 id="explore-h" className="mb-2 text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">Explore it</h2>
+          <h2 id="explore-h" className="mb-2 text-xs font-medium text-muted-foreground">Explore it</h2>
           <TraceSceneView scene={d.scene} />
           {d.explanations.visual && <p className="mt-2 text-sm text-muted-foreground"><MathText>{d.explanations.visual}</MathText></p>}
         </section>
@@ -157,7 +157,7 @@ export function TraceView({ diagnosis: d, mode, practice, onCheck, onAnother, on
       {(d.explanations.intuitive.length > 0 || d.worked.length > 0) && (
         <section aria-labelledby="why-h">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="why-h" className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">Why</h2>
+            <h2 id="why-h" className="text-xs font-medium text-muted-foreground">Why</h2>
             <div role="tablist" aria-label="How to explain it" className="flex rounded-lg border bg-background/50 p-0.5">
               {DEPTHS.filter((k) => k !== "visual" || !d.scene).map((k) => (
                 <button
@@ -199,7 +199,7 @@ export function TraceView({ diagnosis: d, mode, practice, onCheck, onAnother, on
 
       {practice.length > 0 && (
         <section aria-labelledby="practice-h" className="space-y-3">
-          <h2 id="practice-h" className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">Now try one on your own</h2>
+          <h2 id="practice-h" className="text-xs font-medium text-muted-foreground">Now try one on your own</h2>
           {practice.map((p) => (
             <PracticeCard key={p.index} item={p} onCheck={onCheck} onReveal={onReveal} />
           ))}
@@ -227,7 +227,7 @@ function Ledger({ ledger, interpreted }: { ledger: Evidence[]; interpreted: bool
         <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" /> How this was checked
         <span className="ml-auto text-xs group-open:hidden">show</span>
       </summary>
-      <div className="space-y-2 px-4 pb-4 text-[13px]">
+      <div className="space-y-2 px-4 pb-4 text-sm">
         {interpreted && (
           <p className="rounded-lg border border-warning/30 bg-warning/[0.06] px-3 py-2 text-foreground/85">
             Your working was read by a language model before being checked. Make sure each step above says what you meant.
